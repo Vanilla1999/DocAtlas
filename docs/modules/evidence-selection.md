@@ -120,6 +120,23 @@ The policy is reported as `checked_evidence_graph_v1` when used, and the
 continuation fingerprint binds the opt-in. The graph is not a persistent index
 and cannot recover a target that acquisition/admission never produced.
 
+A separate `checked-structure-v2` arm preserves the ordinary native pruning
+gate for lexical seeds, ranks exact checked rows rather than whole sections,
+and only expands explicit links originating at that seed. Direct neighboring
+windows and parent/child or sibling section boundaries in the same checked
+document may fill spare capacity after lexical selection; they are not semantic
+claims and do not initiate another hop. The policy is
+`checked_evidence_graph_v2`. Set `DOCATLAS_EXPERIMENT_JOINT_TERMS=char4` to
+test dictionary-free character features separately in v2. The default v2
+ranking remains word-based. The explicit `checked-links-v1` arm is retained
+as the original experimental control.
+
+For both arms, `DOCATLAS_EXPERIMENT_PAIRED_TRACE=/absolute/trace.jsonl`
+records checked pools, typed edge witnesses, seed eligibility, fitting
+decisions and the pre-host-finalizer packet. This is a private diagnostic
+containing source data; never send it to the answering model. A graph fallback
+is recorded explicitly. Model/compression conflicts fail before acquisition.
+
 This is an experimental implementation, not evidence of improvement. Before
 changing the default, compare identical project corpus/query/model inputs
 against current lexical DocAtlas and pinned lexical Grounded. Measure checked

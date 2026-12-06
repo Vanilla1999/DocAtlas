@@ -303,7 +303,7 @@ def finalize_joint_context_delivery(payload: dict, snapshot: dict, retrieval: di
     """Reprice the final bound packet without acquiring or issuing more sources."""
     cap = experimental_context_max_tokens()
     selection = payload.get("source_selection") or {}
-    if cap is None or selection.get("policy") not in {POLICY, evidence_graph.POLICY}:
+    if cap is None or selection.get("policy") not in ({POLICY} | evidence_graph.POLICIES):
         return payload, snapshot
     limit = _delivery_limit(retrieval, cap)
     result, bound = payload, snapshot
@@ -311,7 +311,7 @@ def finalize_joint_context_delivery(payload: dict, snapshot: dict, retrieval: di
         # Retract whole rows from the last added group if the final envelope
         # changed. Recompute attribution; source fields remain indivisible.
         count = (evidence_graph.retraction_count(result, retrieval)
-                 if selection.get("policy") == evidence_graph.POLICY else 1)
+                 if selection.get("policy") in evidence_graph.POLICIES else 1)
         result, bound = _selected_packet(result, bound, retrieval, result["sources"][:-count],
                                          selection={**selection, "budget_limited": True})
     return result, bound
@@ -342,7 +342,7 @@ def _continuation_settings() -> dict:
         **study.continuation_settings(),
         **({"qwen_pool_study": pool_study.receipt()} if pool_study.enabled else {}),
         **presentation_settings(),
-        **({evidence_graph.ENV: evidence_graph.POLICY} if evidence_graph.enabled() else {}),
+        **({evidence_graph.ENV: evidence_graph.policy()} if evidence_graph.enabled() else {}),
         **{name: _experiment(name) for name in _EXPERIMENT_CHOICES},
         "DOCATLAS_EXPERIMENT_POOL_PRUNE": pool_prune_mode(JOINT_POOL_PRUNE_DEFAULT),
         "selector": experimental_selector_settings(),
@@ -515,11 +515,11 @@ def _select_portion(payload: dict, snapshot: dict, retrieval: dict, *,
         raise ValueError("joint_context_selection_requires_authoritative_queries")
     if evidence_graph.enabled():
         graph = evidence_graph.select_graph_portion(
-            payload, snapshot, retrieval, limit=limit, queries=queries,
+            payload, snapshot, retrieval, cap=cap, limit=limit, queries=queries,
             max_source_references=max_source_references,
         )
         if graph is not None:
-            return finalize_joint_context_delivery(*graph, retrieval)
+            return graph
     paired = paired_qwen_enabled()
     validate_paired_native_settings((terms_mode, priority_mode, fusion_mode, cut_mode))
     paired_trace = PoolTrace(retrieval, cap, limit, max_source_references,

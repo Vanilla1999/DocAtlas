@@ -17,7 +17,7 @@ import re
 from urllib.parse import unquote, urlsplit
 
 from docmancer.core.structured_chunking import parse_markdown_parents
-from docmancer.retrieval.lexical_terms import lexical_terms, query_terms
+from docmancer.retrieval.lexical_terms import character_ngrams, lexical_terms, query_terms
 
 from .bounded_context_links import _SourceLinks, _body_start
 from .joint_context_lineage import _occurrence
@@ -25,17 +25,27 @@ from .minimal_context_structure import _Document, StructuralContextError
 
 ENV = "DOCATLAS_EXPERIMENT_EVIDENCE_GRAPH"
 POLICY = "checked_evidence_graph_v1"
+STRUCTURAL_POLICY = "checked_evidence_graph_v2"
+POLICIES = frozenset({POLICY, STRUCTURAL_POLICY})
 MAX_ROWS = 512
 MAX_DOCUMENT_CHARS = 1_000_000
 MAX_SECTIONS = 512
 MAX_LINKED_ROWS = 8
 
 
+def mode() -> str:
+    value = os.environ.get(ENV, "off")
+    if value not in {"off", "checked-links-v1", "checked-structure-v2"}:
+        raise ValueError(f"{ENV} must be off, checked-links-v1 or checked-structure-v2")
+    return value
+
+
 def enabled() -> bool:
-    mode = os.environ.get(ENV, "off")
-    if mode not in {"off", "checked-links-v1"}:
-        raise ValueError(f"{ENV} must be off or checked-links-v1")
-    return mode == "checked-links-v1"
+    return mode() != "off"
+
+
+def policy() -> str:
+    return STRUCTURAL_POLICY if mode() == "checked-structure-v2" else POLICY
 
 
 def validate_model_free() -> None:
@@ -100,7 +110,7 @@ def _destination(path: str, link):
         return None
 
 
-def build_checked_edges(rows: list[dict], snapshot: dict) -> tuple[EvidenceEdge, ...]:
+def build_checked_edges(rows: list[dict], snapshot: dict, *, structural=False) -> tuple[EvidenceEdge, ...]:
     """Only original, unambiguous row occurrences can participate in edges.
 
     Documents not represented in the checked pool are never opened. A link
@@ -155,7 +165,7 @@ def build_checked_edges(rows: list[dict], snapshot: dict) -> tuple[EvidenceEdge,
     edges = set()
     for (identity, section), spans in owners.items():
         doc = documents[identity]
-        for link in parsed[identity].by_section[section]:
+        for link in parsed[identity].by_section.get(section, ()):
             destination = _destination(doc.path, link)
             if destination is None:
                 continue
@@ -172,7 +182,7 @@ def build_checked_edges(rows: list[dict], snapshot: dict) -> tuple[EvidenceEdge,
                 continue
             target = next(iter(targets))
             body_start = _body_start(documents[other], target)
-            target_rows = [j for j, _, end in owners[other, target] if end > body_start]
+            target_rows = [j for j, _, end in owners.get((other, target), ()) if end > body_start]
             if not target_rows or len(target_rows) > MAX_LINKED_ROWS:
                 continue
             for i, start, end in spans:
@@ -181,10 +191,54 @@ def build_checked_edges(rows: list[dict], snapshot: dict) -> tuple[EvidenceEdge,
                         if i != j:
                             edges.add(EvidenceEdge(i, j, "section_reference",
                                                    link.start, link.end))
-    return tuple(sorted(edges, key=lambda e: (e.origin, e.target, e.witness_start, e.witness_end)))
+    if structural:
+        edges.update(_structural_edges(documents, owners))
+    return tuple(sorted(edges, key=lambda e: (e.origin, e.target, e.kind, e.witness_start, e.witness_end)))
 
 
-def select_graph_portion(payload, snapshot, retrieval, *, limit, queries, max_source_references):
+def _structural_edges(documents, owners):
+    """Only original checked boundary windows in a canonical heading stack.
+
+    These edges propose local context, not semantic entailment. No edge
+    skips a missing section, crosses a binding, or reopens a source.
+    """
+    for identity, doc in documents.items():
+        for section, parent in enumerate(doc.parents):
+            own = sorted(owners.get((identity, section), ()), key=lambda row: (row[1], row[2], row[0]))
+            for a, b in zip(own, own[1:]):
+                i, start, end = a
+                k, next_start, next_end = b
+                if end <= next_start and not doc.raw[end:next_start].strip():
+                    yield EvidenceEdge(i, k, "adjacent_window", end, next_start)
+                    yield EvidenceEdge(k, i, "adjacent_window", end, next_start)
+            if section + 1 >= len(doc.parents) or not own or not parent.level:
+                continue
+            following = doc.parents[section + 1]
+            next_rows = owners.get((identity, section + 1), ())
+            if not next_rows or not following.level:
+                continue
+            a = tuple(zip(parent.heading_levels, parent.heading_path))
+            b = tuple(zip(following.heading_levels, following.heading_path))
+            if len(b) == len(a) + 1 and b[:-1] == a:
+                kind = "child_section"
+            elif len(a) > 1 and len(b) == len(a) and a[:-1] == b[:-1]:
+                kind = "sibling_section"
+            else:
+                continue
+            i, start, end = max(own, key=lambda row: (row[2], -row[1], -row[0]))
+            k, next_start, next_end = min(next_rows, key=lambda row: (row[1], -row[2], row[0]))
+            first_body = _body_start(doc, section)
+            next_body = _body_start(doc, section + 1)
+            if (end <= first_body or next_end <= next_body
+                    or doc.raw[end:parent.char_end].strip()
+                    or doc.raw[next_body:max(next_body, next_start)].strip()):
+                continue
+            yield EvidenceEdge(i, k, kind, following.char_start, next_body)
+            yield EvidenceEdge(k, i, "parent_section" if kind == "child_section" else kind,
+                               following.char_start, next_body)
+
+
+def select_graph_portion(payload, snapshot, retrieval, *, cap, limit, queries, max_source_references):
     """Prefer one-hop lexical bundles, fitting the real source-attributed wire.
 
     Returns None if no checked edge exists; the ordinary lexical route then
@@ -195,24 +249,54 @@ def select_graph_portion(payload, snapshot, retrieval, *, limit, queries, max_so
     # Local import keeps the existing selection/finalization boundary intact.
     from .joint_context_selection import (
         _bound_locator_queries, _delivery_fits, _groups, _selected_packet,
+        _whole_pool_fits, finalize_joint_context_delivery,
     )
+    from .experimental_pool_pruning import prune_checked_pool
+    from .experimental_qwen_checked_pool import PoolTrace
+    from .experimental_qwen_profile import JOINT_POOL_PRUNE_DEFAULT, joint_experiment
 
     rows = payload.get("sources") or []
-    edges = build_checked_edges(rows, snapshot)
+    structural = mode() == "checked-structure-v2"
+    trace = PoolTrace(retrieval, cap, limit, max_source_references,
+                      (payload.get("more_context") or {}).get("portion", 1))
+    if trace.path:
+        trace.base.update(arm=policy(), scope="checked evidence graph, no model",
+                          equality_claim="compare raw_checked only; seed eligibility intentionally differs")
+    trace.manifest("raw_checked", rows, snapshot, graph_mode=mode())
+    edges = build_checked_edges(rows, snapshot, structural=structural)
+    trace.emit("graph_edges", count=len(edges), edges=[{
+        "origin": edge.origin, "target": edge.target, "kind": edge.kind,
+        "witness_start": edge.witness_start, "witness_end": edge.witness_end,
+    } for edge in edges])
     if not edges:
+        trace.emit("graph_fallback", reason="no_checked_edges_or_construction_bound")
         return None
-    groups = _groups(rows, snapshot)
+    groups = [(i,) for i in range(len(rows))] if structural else _groups(rows, snapshot)
     by_row = {i: group for group, indices in enumerate(groups) for i in indices}
-    linked = defaultdict(set)
+    linked, local = defaultdict(set), defaultdict(set)
     for edge in edges:
         if by_row[edge.origin] != by_row[edge.target]:
-            linked[by_row[edge.origin]].add(by_row[edge.target])
-    if not linked:
+            target = local if structural and edge.kind != "section_reference" else linked
+            target[by_row[edge.origin]].add(by_row[edge.target])
+    if not linked and not local:
+        trace.emit("graph_fallback", reason="no_cross_unit_edges")
         return None
 
-    terms = [frozenset(lexical_terms(row["snippet"])) for row in rows]
+    # v2 applies ordinary native filtering to seeds, not checked targets.
+    seed_rows, prune_receipt = rows, None
+    if structural and not _whole_pool_fits(payload, snapshot, retrieval, rows, limit,
+                                           len(queries), max_source_references):
+        pruned, prune_receipt = prune_checked_pool(payload, snapshot, queries,
+                                                  default_mode=JOINT_POOL_PRUNE_DEFAULT)
+        seed_rows = pruned.get("sources") or []
+    allowed_ids = {row["evidence_id"] for row in seed_rows}
+    trace.manifest("post_prune", seed_rows, snapshot, pruning_receipt=prune_receipt)
+    use_char4 = structural and joint_experiment("DOCATLAS_EXPERIMENT_JOINT_TERMS") == "char4"
+    tokenize = character_ngrams if use_char4 else lexical_terms
+    query_tokenize = character_ngrams if use_char4 else query_terms
+    terms = [frozenset(tokenize(row["snippet"])) for row in rows]
     frequency = Counter(term for values in terms for term in values)
-    query_features = {key: frozenset(query_terms(query["text"])) for key, query in queries.items()}
+    query_features = {key: frozenset(query_tokenize(query["text"])) for key, query in queries.items()}
     weights = {term: math.log1p((len(rows) - frequency[term] + .5) / (frequency[term] + .5))
                for values in query_features.values() for term in values}
     totals = {key: sum(weights[t] for t in sorted(values))
@@ -244,25 +328,33 @@ def select_graph_portion(payload, snapshot, retrieval, *, limit, queries, max_so
             return seed
         return tuple(dict.fromkeys((*seed, *neighbor)))
 
-    pending = {g for g, indices in enumerate(groups) if score(indices) > 0}
+    pending = {g for g, indices in enumerate(groups)
+               if any(rows[i]["evidence_id"] in allowed_ids for i in indices) and score(indices) > 0}
     eligible = {i for g in pending for i in bundle(g, groups[g])}
+    eligible.update(i for g in pending for target in local[g] for i in groups[target])
+    pruned_count = sum(row["evidence_id"] not in allowed_ids and i not in eligible
+                       for i, row in enumerate(rows))
+    trace.manifest("eligible", [rows[i] for i in sorted(eligible)], snapshot,
+                   raw_indices=sorted(eligible), seed_groups=sorted(pending),
+                   seed_terms="char4" if use_char4 else "word")
     selected = []
     selected_set = set()
     references = set()
     covered = set()
     batches = []
+    seed_roots = []
     budget_limited = reference_limited = False
 
     def packet(indices, *, budget, reference):
         return _selected_packet(payload, snapshot, retrieval, [rows[i] for i in indices],
                                 selection={
-            "policy": POLICY, "scope": "source_checked_merged_candidates",
+            "policy": policy(), "scope": "source_checked_merged_candidates",
             "query_count": len(queries), "candidate_rows": len(rows),
-            "eligible_rows": len(eligible), "pruned_rows": 0,
+            "eligible_rows": len(eligible), "pruned_rows": pruned_count,
             "budget_limited": budget, "reference_limited": reference,
         })
 
-    def attempt(indices):
+    def attempt(indices, phase):
         nonlocal budget_limited, reference_limited
         add = tuple(i for i in indices if i not in selected_set)
         if not add:
@@ -270,15 +362,19 @@ def select_graph_portion(payload, snapshot, retrieval, *, limit, queries, max_so
         refs = {str(rows[i]["source_uri"]) for i in add if rows[i].get("source_uri")}
         if max_source_references is not None and len(references | refs) > max_source_references:
             reference_limited = True
+            trace.emit("graph_decision", phase=phase, indices=add, decision="reference_limit", selected_before=len(selected))
             return False
         trial_indices = [*selected, *add]
         if sum(len(rows[i]["snippet"].encode("utf-8")) for i in trial_indices) > 4 * limit:
             budget_limited = True
+            trace.emit("graph_decision", phase=phase, indices=add, decision="text_lower_bound", selected_before=len(selected))
             return False
         trial, _ = packet(trial_indices, budget=budget_limited, reference=reference_limited)
         if not _delivery_fits(trial, limit):
             budget_limited = True
+            trace.emit("graph_decision", phase=phase, indices=add, decision="wire_budget", selected_before=len(selected))
             return False
+        trace.emit("graph_decision", phase=phase, indices=add, decision="selected", selected_before=len(selected), seed_score=score(add))
         selected.extend(add)
         selected_set.update(add)
         references.update(refs)
@@ -299,7 +395,8 @@ def select_graph_portion(payload, snapshot, retrieval, *, limit, queries, max_so
             seed = tuple(i for i in groups[group] if i not in selected_set)
             trial = tuple(i for i in bundle(group, seed) if i not in selected_set)
             relevance = score(seed)
-            return ((relevance + score(seed, covered)) / math.sqrt(sum(costs[i] for i in trial)),
+            priced = seed if structural else trial
+            return ((relevance + score(seed, covered)) / math.sqrt(sum(costs[i] for i in priced)),
                     relevance, -min(seed))
 
         group = max(pending, key=priority)
@@ -307,17 +404,31 @@ def select_graph_portion(payload, snapshot, retrieval, *, limit, queries, max_so
         seed = tuple(i for i in groups[group] if i not in selected_set)
         if score(seed) <= 0:
             continue
-        if attempt(bundle(group, seed)) or attempt(seed):
+        if attempt(bundle(group, seed), "explicit_bundle") or attempt(seed, "seed"):
+            seed_roots.append(group)
             continue
         for i in sorted(seed, key=lambda i: (-score((i,)) / math.sqrt(costs[i]), i)):
             if score((i,)) > 0:
-                attempt((i,))
+                attempt((i,), "seed_row")
+
+    # Structural neighbors are weaker than explicit references. Fill spare
+    # capacity only after lexical competition, from independently chosen roots.
+    for group in seed_roots:
+        for target in sorted(local[group])[:MAX_LINKED_ROWS]:
+            attempt(groups[target], "structural_neighbor")
 
     # Only the current private request carries batch boundaries. The public
     # result contains original rows, not generated claims or internal graph
     # data. The ordinary finalizer uses these boundaries when repricing.
     retrieval["_checked_graph_batches"] = tuple(batches)
-    return packet(selected, budget=budget_limited, reference=reference_limited)
+    result, bound = finalize_joint_context_delivery(
+        *packet(selected, budget=budget_limited, reference=reference_limited), retrieval)
+    ids = {row["evidence_id"] for row in result.get("sources") or []}
+    trace.emit("selection_output", greedy_indices=selected,
+               final_indices=[i for i in selected if rows[i]["evidence_id"] in ids],
+               final_rows=result.get("sources") or [],
+               stage="graph_portion_after_fitter_before_host_finalization")
+    return result, bound
 
 
 def retraction_count(payload: dict, retrieval: dict) -> int:

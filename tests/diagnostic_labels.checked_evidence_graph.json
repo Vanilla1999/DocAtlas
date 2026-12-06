@@ -4,7 +4,7 @@
     "tests/test_checked_evidence_graph_integration.py": "behavioral"
   },
   "module_node_hashes": {
-    "tests/test_checked_evidence_graph_integration.py": "c04e3bc853c0ab48f88eb71a561d113178d8236b31f446c1d35581537ff8b187"
+    "tests/test_checked_evidence_graph_integration.py": "86a72b2462929718ac8990eecce1282731b07c18cc91ce10f95ee61216b66228"
   },
   "node_overrides": {}
 }
