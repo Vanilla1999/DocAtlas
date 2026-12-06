@@ -1,0 +1,80 @@
+name: HASH graph diagnostic phase extraction
+on:
+  push:
+    branches: [experiment/grounded-offline-run]
+    paths:
+      - '.github/workflows/hash-diagnostic-phase-extraction.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16
+        with:
+          name: hash-graph-comparison
+          run-id: 47710630286
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/original-comparison
+      - name: Extract phase-level receipts without raw snapshot duplication
+        run: |
+          python - <<'PY'
+          import json, os, re, shutil
+          from pathlib import Path
+          root = Path(os.environ["RUNNER_TEMP"]) / "original-comparison"
+          out = Path(os.environ["RUNNER_TEMP"]) / "phase-receipts"
+          out.mkdir()
+          arms = {"native", "links-v1", "structure-v2", "structure-v2-char4"}
+          counts = dict.fromkeys(arms, 0)
+          event_counts = {}
+          def slimrow(r):
+              return {k:v for k,v in r.items() if k in {"evidence_id","path_or_url","section","snippet","line_start","line_end","source_uri","content_sha256","scope","authority","project_identity","version_binding"}}
+          def slimsource(s):
+              source=s.get("source",{})
+              return {"retrieval_query_matches":source.get("retrieval_query_matches"),"heading_path":source.get("heading_path"),"title":source.get("title"),"stable_chunk_id":source.get("stable_chunk_id"),"source":source.get("source"),"parent_id":source.get("parent_id"),"snapshot_keys":list(s),"source_keys":list(source)}
+          for p in root.rglob("*.json"):
+              rel=p.relative_to(root)
+              if not re.fullmatch(r"(?:V40-[A-Z]\d\d|V-M\d)(?:\.score)?\.json", p.name):
+                  continue
+              target=out / rel
+              target.parent.mkdir(parents=True,exist_ok=True)
+              shutil.copyfile(p,target)
+              if not p.name.endswith(".score.json") and set(rel.parts)&arms:
+                  counts[next(x for x in arms if x in rel.parts)] += 1
+          print("DocAtlas calls:",counts)
+          assert all(n==44 for n in counts.values()),counts
+          for p in root.rglob("pool.jsonl"):
+              dest=out / p.relative_to(root)
+              dest.parent.mkdir(parents=True,exist_ok=True)
+              with p.open() as inp, dest.open("w") as f:
+                  for line in inp:
+                      x=json.loads(line)
+                      event=x.get("event","")
+                      event_counts[event]=event_counts.get(event,0)+1
+                      y={k:v for k,v in x.items() if k not in {"raw_rows","raw_snapshots","normalized_rows","normalized_snapshots","final_rows","final_normalized_rows"}}
+                      if "raw_rows" in x: y["rows"]=[slimrow(r) for r in x["raw_rows"]]
+                      if "raw_snapshots" in x: y["source_receipts"]=[slimsource(s) for s in x["raw_snapshots"]]
+                      if "final_rows" in x: y["final_rows"]=[slimrow(r) for r in x["final_rows"]]
+                      f.write(json.dumps(y,ensure_ascii=False)+"\n")
+          for p in root.rglob("stderr.log"):
+              if not set(p.relative_to(root).parts)&arms: continue
+              dest=out / p.relative_to(root)
+              dest.parent.mkdir(parents=True,exist_ok=True)
+              with p.open(errors="replace") as inp, dest.open("w") as f:
+                  for line in inp:
+                      try: x=json.loads(line)
+                      except ValueError: continue
+                      if x.get("event") in {"docatlas_query_trace","docatlas_request_start","docatlas_request_end"}:
+                          f.write(json.dumps(x,ensure_ascii=False)+"\n")
+          for p in root.rglob("summary.json"):
+              if p.parent.name=="comparison": shutil.copyfile(p,out/"summary.json")
+          print("Events:",event_counts)
+          (out/"counts.json").write_text(json.dumps({"calls":counts,"events":event_counts}))
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: hash-diagnostic-phase-receipts
+          path: ${{ runner.temp }}/phase-receipts
+          retention-days: 7
