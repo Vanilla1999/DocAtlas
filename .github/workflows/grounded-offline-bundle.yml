@@ -1,0 +1,154 @@
+name: Grounded offline runtime bundle
+on:
+  push:
+    branches: [experiment/grounded-offline-run]
+    paths:
+      - '.github/workflows/grounded-offline-bundle.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Install exact public package and export offline runtime
+        id: bundle
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/grounded-runtime" "$RUNNER_TEMP/grounded-parts" "$RUNNER_TEMP/grounded-inputs"
+          npm install --prefix "$RUNNER_TEMP/grounded-runtime" --omit=dev --no-audit --no-fund --save-exact @arabold/docs-mcp-server@3.2.1
+          cp -L "$(command -v node)" "$RUNNER_TEMP/grounded-runtime/node"
+          "$RUNNER_TEMP/grounded-runtime/node" "$RUNNER_TEMP/grounded-runtime/node_modules/@arabold/docs-mcp-server/dist/index.js" --version
+          (cd "$RUNNER_TEMP/grounded-runtime"; tar --zstd -cf "$RUNNER_TEMP/grounded-runtime.tar.zst" node node_modules package.json package-lock.json)
+          split -b 20M -d -a 2 "$RUNNER_TEMP/grounded-runtime.tar.zst" "$RUNNER_TEMP/grounded-parts/runtime.part."
+          (cd "$RUNNER_TEMP/grounded-parts"; sha256sum runtime.part.* > "$RUNNER_TEMP/grounded-inputs/parts.sha256")
+          (cd "$RUNNER_TEMP"; sha256sum grounded-runtime.tar.zst > "$RUNNER_TEMP/grounded-inputs/runtime.sha256")
+          count=$(find "$RUNNER_TEMP/grounded-parts" -type f | wc -l)
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+          echo "Runtime parts: $count"
+          test "$count" -le 12
+          tar --zstd -cf "$RUNNER_TEMP/grounded-inputs/frozen-inputs.tar.zst" \
+            eval/prepared_model_comparison40/questions.json \
+            eval/prepared_model_comparison40/gold_spans.json \
+            eval/prepared_model_comparison40/source_plan.json \
+            eval/prepared_model_comparison40/source-manifest.json \
+            eval/prepared_model_comparison40/sources \
+            eval/blind_project_context/step14-host-language-live/tasks.json \
+            eval/blind_project_context/step15-grounded-live/semantic-review.json \
+            eval/blind_project_context/step15-grounded-live/source-bytes \
+            eval/hash_graph_compare.py \
+            docmancer/docs/application/projection_tokenizer.py \
+            docmancer/docs/data/o200k_base.tiktoken.gz
+          git rev-parse HEAD > "$RUNNER_TEMP/grounded-inputs/head.txt"
+      - name: Frozen inputs and checksums
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: grounded-offline-inputs
+          path: ${{ runner.temp }}/grounded-inputs/
+          compression-level: 0
+          retention-days: 7
+      - name: Runtime part 00
+        if: steps.bundle.outputs.count > 0
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: grounded-offline-runtime-00
+          path: ${{ runner.temp }}/grounded-parts/runtime.part.00
+          compression-level: 0
+          retention-days: 7
+      - name: Runtime part 01
+        if: steps.bundle.outputs.count > 1
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: grounded-offline-runtime-01
+          path: ${{ runner.temp }}/grounded-parts/runtime.part.01
+          compression-level: 0
+          retention-days: 7
+      - name: Runtime part 02
+        if: steps.bundle.outputs.count > 2
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: grounded-offline-runtime-02
+          path: ${{ runner.temp }}/grounded-parts/runtime.part.02
+          compression-level: 0
+          retention-days: 7
+      - name: Runtime part 03
+        if: steps.bundle.outputs.count > 3
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: grounded-offline-runtime-03
+          path: ${{ runner.temp }}/grounded-parts/runtime.part.03
+          compression-level: 0
+          retention-days: 7
+      - name: Runtime part 04
+        if: steps.bundle.outputs.count > 4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: grounded-offline-runtime-04
+          path: ${{ runner.temp }}/grounded-parts/runtime.part.04
+          compression-level: 0
+          retention-days: 7
+      - name: Runtime part 05
+        if: steps.bundle.outputs.count > 5
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: grounded-offline-runtime-05
+          path: ${{ runner.temp }}/grounded-parts/runtime.part.05
+          compression-level: 0
+          retention-days: 7
+      - name: Runtime part 06
+        if: steps.bundle.outputs.count > 6
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: grounded-offline-runtime-06
+          path: ${{ runner.temp }}/grounded-parts/runtime.part.06
+          compression-level: 0
+          retention-days: 7
+      - name: Runtime part 07
+        if: steps.bundle.outputs.count > 7
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: grounded-offline-runtime-07
+          path: ${{ runner.temp }}/grounded-parts/runtime.part.07
+          compression-level: 0
+          retention-days: 7
+      - name: Runtime part 08
+        if: steps.bundle.outputs.count > 8
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: grounded-offline-runtime-08
+          path: ${{ runner.temp }}/grounded-parts/runtime.part.08
+          compression-level: 0
+          retention-days: 7
+      - name: Runtime part 09
+        if: steps.bundle.outputs.count > 9
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: grounded-offline-runtime-09
+          path: ${{ runner.temp }}/grounded-parts/runtime.part.09
+          compression-level: 0
+          retention-days: 7
+      - name: Runtime part 10
+        if: steps.bundle.outputs.count > 10
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: grounded-offline-runtime-10
+          path: ${{ runner.temp }}/grounded-parts/runtime.part.10
+          compression-level: 0
+          retention-days: 7
+      - name: Runtime part 11
+        if: steps.bundle.outputs.count > 11
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: grounded-offline-runtime-11
+          path: ${{ runner.temp }}/grounded-parts/runtime.part.11
+          compression-level: 0
+          retention-days: 7
