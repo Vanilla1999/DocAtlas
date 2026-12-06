@@ -1,0 +1,50 @@
+name: Extract DocAtlas comparison wires
+on:
+  push:
+    branches: [experiment/grounded-offline-run]
+    paths:
+      - '.github/workflows/grounded-comparison-wires.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16
+        with:
+          name: hash-graph-comparison
+          run-id: 47707819396
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/original-comparison
+      - name: Preserve only original public tool wires and per-case scores
+        run: |
+          python - <<'PY'
+          import json, os, re, shutil
+          from pathlib import Path
+          root = Path(os.environ["RUNNER_TEMP"]) / "original-comparison"
+          out = Path(os.environ["RUNNER_TEMP"]) / "public-wires"
+          arms = {"native", "links-v1", "structure-v2", "structure-v2-char4"}
+          counts = dict.fromkeys(arms, 0)
+          for p in root.rglob("*.json"):
+              rel = p.relative_to(root)
+              if not set(rel.parts) & arms or not re.fullmatch(r"(?:V40-[A-Z]\d\d|V-M\d)(?:\.score)?\.json", p.name):
+                  continue
+              target = out / rel
+              target.parent.mkdir(parents=True, exist_ok=True)
+              shutil.copyfile(p, target)
+              if not p.name.endswith(".score.json"):
+                  counts[next(x for x in arms if x in rel.parts)] += 1
+          print(counts)
+          assert all(n == 44 for n in counts.values()), counts
+          for p in root.rglob("manifest.json"):
+              if p.parent.name == "comparison":
+                  shutil.copyfile(p, out / "manifest.json")
+          (out / "counts.json").write_text(json.dumps(counts))
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: docatlas-public-wires-176
+          path: ${{ runner.temp }}/public-wires
+          retention-days: 7
