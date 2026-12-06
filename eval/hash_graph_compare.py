@@ -291,7 +291,10 @@ async def run_grounded(args, cases, docs):
     corpus, store = root / "corpus", root / "store"
     config = root / "config.json"
     config.write_text(json.dumps(dict(
-        app=dict(storePath=str(store), telemetryEnabled=False, embeddingModel=None),
+        # Grounded 3.2.1 requires a string. Null discards the entire config,
+        # including allowedRoots. No provider credentials are passed, and the
+        # actual SQLite audit below requires zero non-null embeddings.
+        app=dict(storePath=str(store), telemetryEnabled=False, embeddingModel="text-embedding-3-small"),
         scraper=dict(maxPages=80, maxDepth=12, security=dict(fileAccess=dict(
             mode="allowedRoots", allowedRoots=[str(corpus)], followSymlinks=False, includeHidden=False))))))
     common = ["--config", str(config), "--store-path", str(store), "--no-telemetry", "--no-logo"]
@@ -305,7 +308,7 @@ async def run_grounded(args, cases, docs):
         proc = subprocess.run(cmd, env=env, cwd=root, capture_output=True, text=True, timeout=240)
         save(dest / (family + ".ingest.json"), dict(argv=cmd, exit=proc.returncode, stdout=proc.stdout, stderr=proc.stderr))
         if proc.returncode:
-            raise RuntimeError(f"Grounded preparation failed: {family}")
+            raise RuntimeError(f"Grounded preparation failed: {family}; stderr={proc.stderr[-4000:]}")
         audit = inspect_ingest(store, corpus / family, family, documents)
         save(dest / (family + ".audit.json"), audit)
         if audit["missing"] or audit["unexpected"] or audit["non_null_embeddings"]:
@@ -335,7 +338,7 @@ async def run_grounded(args, cases, docs):
                             prefix = text[:end]
                     kept = [(p, s) for p, s, _, end in blocks if end <= len(prefix)]
                     row = dict(id=case["id"], arm="grounded", kind=case["answerability"], seconds=seconds,
-                               size=native_size, errors=errors, visible_rows=len(blocks),
+                               size=native_size, errors=errors, visible_rows=len(blocks), prefix_visible_rows=len(kept),
                                score=assess(case, [(p, s) for p, s, _, _ in blocks]),
                                prefix_size=cost(prefix), prefix_score=assess(case, kept))
                     save(dest / (case["id"] + ".score.json"), row)
@@ -356,7 +359,8 @@ def summarize(rows, cases):
                            scored_cases=len(positive),
                            claims_delivered=sum(len(r[score]["delivered"]) for r in positive),
                            claims_expected=sum(r[score]["expected"] for r in positive),
-                           empty_negative_cases=sum(r["visible_rows"] == 0 for r in subset if not r[score]["expected"]),
+                           empty_negative_cases=sum(r["prefix_visible_rows" if arm == "grounded-prefix" else "visible_rows"] == 0
+                                                    for r in subset if not r[score]["expected"]),
                            tokens=percentiles([r[size]["actual_tokens"] for r in subset]),
                            seconds=percentiles([r["seconds"] for r in subset]))
     expected = {(arm, case["id"]) for arm in [*ARMS, "grounded"] for case in cases}
