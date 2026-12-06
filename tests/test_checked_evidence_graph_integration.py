@@ -76,3 +76,29 @@ def test_checked_graph_public_context_binds_links_budget_and_scope(tmp_path, mon
             assert row["path_or_url"] != "docs/weather.md"
             assert "UNPREPARED-SENTINEL" not in row["snippet"]
         assert hashlib.sha256(db.read_bytes()).hexdigest() == before
+
+
+def test_checked_graph_public_context_rejects_model_profiles(tmp_path, monkeypatch):
+    """No model or alternate selector may start before the public refusal."""
+    project = tmp_path / "project"
+    write_project(project, {"docs/rules.md": "# Rules\n\nRecords require signed approval.\n"})
+    with isolated_service(tmp_path / "state") as (service, config):
+        index_project(service, config, project)
+        monkeypatch.setenv("DOCATLAS_EXPERIMENT_EVIDENCE_GRAPH", "checked-links-v1")
+        monkeypatch.setenv("DOCATLAS_CONTEXT_COMPRESSION", "off")
+        args = {"project_path": str(project), "scope": "project",
+                "question": "What approval do records require?"}
+        for name, value in (
+            ("DOCATLAS_EXPERIMENT_MINIMAL_CONTEXT", "1"),
+            ("DOCATLAS_EXPERIMENT_PAIRED_QWEN", "1"),
+            ("DOCATLAS_EXPERIMENT_QWEN_STUDY", "1"),
+            ("DOCATLAS_EXPERIMENT_JOINT_RELEVANCE", "dense"),
+            ("DOCATLAS_EXPERIMENT_SELECTOR", "mini"),
+            ("DOCATLAS_EXPERIMENT_ACQUISITION_E5", "1"),
+            ("DOCATLAS_CONTEXT_COMPRESSION", "minilm-sections-v1"),
+        ):
+            with monkeypatch.context() as configured:
+                configured.setenv(name, value)
+                denied = call_docs_tool_payload("get_docs_context", args, service)
+                assert denied.get("error", {}).get("reason_code") == "checked_evidence_graph_config", denied
+                assert not denied.get("sources"), denied

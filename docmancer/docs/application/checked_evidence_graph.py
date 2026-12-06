@@ -38,6 +38,21 @@ def enabled() -> bool:
     return mode == "checked-links-v1"
 
 
+def validate_model_free() -> None:
+    """Reject alternate model routes before acquisition or asset validation."""
+    if not enabled():
+        return
+    from .section_compression import enabled as compression_enabled
+    if (os.environ.get("DOCATLAS_EXPERIMENT_PAIRED_QWEN", "0") != "0"
+            or os.environ.get("DOCATLAS_EXPERIMENT_QWEN_STUDY", "0") != "0"
+            or os.environ.get("DOCATLAS_EXPERIMENT_MINIMAL_CONTEXT", "0") != "0"
+            or os.environ.get("DOCATLAS_EXPERIMENT_JOINT_RELEVANCE", "off") != "off"
+            or os.environ.get("DOCATLAS_EXPERIMENT_ACQUISITION_E5", "off") not in {"off", "0"}
+            or os.environ.get("DOCATLAS_EXPERIMENT_SELECTOR")
+            or compression_enabled()):
+        raise ValueError("checked_evidence_graph_requires_lexical_selection")
+
+
 @dataclass(frozen=True)
 class EvidenceEdge:
     origin: int

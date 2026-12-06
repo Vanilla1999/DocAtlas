@@ -288,7 +288,12 @@ def _align_trust_contract_with_snippets(payload: dict[str, Any]) -> dict[str, An
 def handle_context_tool(name: str, args: dict[str, Any], service: LibraryDocsService) -> dict[str, Any] | None:
     if name != "get_docs_context":
         return None
+    from docmancer.docs.application import checked_evidence_graph
     from docmancer.docs.application.experimental_qwen_profile import validated_minimal_context_enabled
+    try:
+        checked_evidence_graph.validate_model_free()
+    except ValueError as exc:
+        return _bad_request("checked_evidence_graph_config", str(exc))
     minimal = validated_minimal_context_enabled()
     context_format = args.get("context_format")
     if context_format is not None and context_format != "patch_context":

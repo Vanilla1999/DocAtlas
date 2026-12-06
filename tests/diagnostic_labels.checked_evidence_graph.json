@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "module_labels": {
+    "tests/test_checked_evidence_graph_integration.py": "behavioral"
+  },
+  "module_node_hashes": {
+    "tests/test_checked_evidence_graph_integration.py": "c04e3bc853c0ab48f88eb71a561d113178d8236b31f446c1d35581537ff8b187"
+  },
+  "node_overrides": {}
+}

@@ -384,10 +384,7 @@ def select_joint_context(
     study, pool_study = _study_options()
     if type(portion) is not int or portion < 1:
         raise ValueError("invalid_context_portion")
-    if evidence_graph.enabled() and (paired_qwen_enabled() or
-            os.environ.get("DOCATLAS_EXPERIMENT_MINIMAL_CONTEXT") == "1" or
-            os.environ.get("DOCATLAS_EXPERIMENT_JOINT_RELEVANCE", "off") != "off"):
-        raise ValueError("checked_evidence_graph_requires_lexical_selection")
+    evidence_graph.validate_model_free()
     minimal = validated_minimal_context_enabled()
     if minimal:
         from .minimal_context_selection import select_minimal_context
