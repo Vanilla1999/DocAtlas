@@ -1,0 +1,78 @@
+"""Opt-in HASH-style evidence links through real preparation and public MCP."""
+from __future__ import annotations
+
+import hashlib
+
+import yaml
+
+from eval.evidence_quality_v2.runtime import index_project, isolated_service, write_project
+from docmancer.docs.application.context_json import serialize_context_json
+from docmancer.docs.application.projection_tokenizer import projection_token_count
+from docmancer.mcp.docs_server import call_docs_tool_payload
+
+
+def test_checked_graph_public_context_binds_links_budget_and_scope(tmp_path, monkeypatch):
+    project = tmp_path / "project"
+    documents = {
+        "docs/handover.md": (
+            "# Archive handover\n\n"
+            "Archive handover preserves the original record identifier. "
+            "During suspension follow the [hold conditions](weather.md#hold-conditions). "
+            "Do not read [private conditions](../modules/private/docs/private.md#hold-conditions).\n"
+        ),
+        "docs/weather.md": (
+            "# Hold conditions\n\n"
+            "Archive hold conditions require a signed clearance record and "
+            "a closed interlock before resumption.\n"
+        ),
+        "modules/private/docs/private.md": (
+            "# Hold conditions\n\nArchive handover private condition is PRIVATE-SENTINEL.\n"
+        ),
+    }
+    write_project(project, documents)
+    catalog = project / "docatlas.project-docs.yaml"
+    data = yaml.safe_load(catalog.read_text())
+    for entry in data["documents"]:
+        if entry["path"].startswith("modules/"):
+            entry.update(scope="module", module_path="modules/private")
+    catalog.write_text(yaml.safe_dump(data))
+    with isolated_service(tmp_path / "state") as (service, config):
+        index_project(service, config, project)
+        from pathlib import Path
+        db = Path(config.index.db_path)
+        before = hashlib.sha256(db.read_bytes()).hexdigest()
+        monkeypatch.setenv("DOCATLAS_EXPERIMENT_EVIDENCE_GRAPH", "checked-links-v1")
+        monkeypatch.setenv("DOCATLAS_CONTEXT_COMPRESSION", "off")
+        monkeypatch.setenv("DOCATLAS_EXPERIMENT_CONTEXT_MAX_TOKENS", "3000")
+        args = {
+            "project_path": str(project), "scope": "project",
+            "question": "What are the archive handover and hold conditions?",
+        }
+        result = call_docs_tool_payload("get_docs_context", args, service)
+        assert result.get("source_selection", {}).get("policy") == "checked_evidence_graph_v1", result
+        rows = result["sources"]
+        assert {row["path_or_url"] for row in rows} == {"docs/handover.md", "docs/weather.md"}
+        assert any("original record identifier" in row["snippet"] for row in rows)
+        assert any("closed interlock before resumption" in row["snippet"] for row in rows)
+        assert all(row["snippet"] in documents[row["path_or_url"]] for row in rows)
+        assert all("PRIVATE-SENTINEL" not in row["snippet"] for row in rows)
+        assert not any(result.get(key) is True for key in
+                       ("answer_supported", "answer_available", "edit_ready"))
+        wire = serialize_context_json(result).encode("utf-8")
+        assert len(wire) <= 4 * 3000 and projection_token_count(wire) <= 3000
+        assert hashlib.sha256(db.read_bytes()).hexdigest() == before
+
+        token = result["more_context"]["continuation_token"]
+        monkeypatch.setenv("DOCATLAS_EXPERIMENT_EVIDENCE_GRAPH", "off")
+        changed = call_docs_tool_payload("get_docs_context", {
+            **args, "portion": 2, "continuation_token": token,
+        }, service)
+        assert changed["error"]["reason_code"] == "stale_context_continuation", changed
+
+        monkeypatch.setenv("DOCATLAS_EXPERIMENT_EVIDENCE_GRAPH", "checked-links-v1")
+        (project / "docs/weather.md").write_text("# Hold conditions\n\nUNPREPARED-SENTINEL\n")
+        stale = call_docs_tool_payload("get_docs_context", args, service)
+        for row in stale.get("sources", []):
+            assert row["path_or_url"] != "docs/weather.md"
+            assert "UNPREPARED-SENTINEL" not in row["snippet"]
+        assert hashlib.sha256(db.read_bytes()).hexdigest() == before
