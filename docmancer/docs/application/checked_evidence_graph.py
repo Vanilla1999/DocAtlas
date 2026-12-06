@@ -50,10 +50,13 @@ class EvidenceEdge:
 def _binding(source: dict, row: dict) -> str:
     """A cross-document edge must not cross a checked authorization boundary."""
     reference = source["_reference_evidence"]["source"]
+    # Catalog-entry and document hashes are deliberately NOT equality keys
+    # across different documents. Each endpoint retains its own verified
+    # entry/hash through _occurrence and the existing final source checks.
     return json.dumps({
         "scope_key": reference["scope"],
         "source": {key: source.get(key) for key in (
-            "project_identity", "generation_id", "_source_catalog_hash",
+            "project_identity", "generation_id",
             "resolved_version", "doc_scope", "module_path",
         )},
         "public": {key: row.get(key) for key in (
