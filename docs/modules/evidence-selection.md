@@ -78,6 +78,73 @@ the same call and independently verifies the frozen source corpus and facts.
 The native response is itself selected and is used only as a delivery-cost
 comparison, not as the complete candidate pool for the MiniLM audit.
 
+## Experimental checked evidence graph (no models)
+
+For ordinary native project reads, opt into a separate lexical selection arm:
+
+```sh
+DOCATLAS_EXPERIMENT_EVIDENCE_GRAPH=checked-links-v1
+DOCATLAS_CONTEXT_COMPRESSION=off
+DOCATLAS_EXPERIMENT_MINIMAL_CONTEXT=0
+DOCATLAS_EXPERIMENT_PAIRED_QWEN=0
+DOCATLAS_EXPERIMENT_JOINT_RELEVANCE=off
+```
+
+Set these in the MCP server environment, not the model's tool arguments.
+The default is `off`; no new dependencies or downloads are required. This
+prototype borrows the typed-links / provenance separation described by
+[HASH](https://hash.dev/blog/embeddings-as-encodings) and its
+[typed graph engine](https://hash.dev/blog/announcing-hgres), not HASH code or
+services. Lexical signals propose seeds; checked source occurrences establish
+explicit section-reference edges, never inferred semantic facts.
+
+The graph operates over the already admitted current rows. It reuses the
+existing source-aware Markdown/HTML link parser and source-occurrence
+validation. Unique section anchors, visible link witness coordinates, matching
+scope/version/project/authority/trust, and target row availability are required.
+External, navigation, ambiguous, document-only and reference-definition links
+are not expanded in this arm. No additional source reads, writes or fetches
+occur. If no eligible cross-section edge exists, or the graph construction
+bounds (512 rows, 512 sections, 1 million source characters) are exceeded, the
+native lexical selector runs unchanged.
+
+The experimental selector considers the complete checked pool before native
+pruning. Positive lexical seeds compete with their original one-hop linked
+groups (at most eight added rows), using lexical information mass and marginal
+new query features per square root of the incremental byte cost. Every trial
+fits the actual wire budget and reference limit. A rejected bundle can still
+deliver its original seed rows as unverified partial evidence; final repricing
+retracts a whole last batch when the batch lineage remains intact. No semantic
+completeness claim is made. The public MCP tool catalog stays unchanged.
+The policy is reported as `checked_evidence_graph_v1` when used, and the
+continuation fingerprint binds the opt-in. The graph is not a persistent index
+and cannot recover a target that acquisition/admission never produced.
+
+A separate `checked-structure-v2` arm preserves the ordinary native pruning
+gate for lexical seeds, ranks exact checked rows rather than whole sections,
+and only expands explicit links originating at that seed. Direct neighboring
+windows and parent/child or sibling section boundaries in the same checked
+document may fill spare capacity after lexical selection; they are not semantic
+claims and do not initiate another hop. The policy is
+`checked_evidence_graph_v2`. Set `DOCATLAS_EXPERIMENT_JOINT_TERMS=char4` to
+test dictionary-free character features separately in v2. The default v2
+ranking remains word-based. The explicit `checked-links-v1` arm is retained
+as the original experimental control.
+
+For both arms, `DOCATLAS_EXPERIMENT_PAIRED_TRACE=/absolute/trace.jsonl`
+records checked pools, typed edge witnesses, seed eligibility, fitting
+decisions and the pre-host-finalizer packet. This is a private diagnostic
+containing source data; never send it to the answering model. A graph fallback
+is recorded explicitly. Model/compression conflicts fail before acquisition.
+
+This is an experimental implementation, not evidence of improvement. Before
+changing the default, compare identical project corpus/query/model inputs
+against current lexical DocAtlas and pinned lexical Grounded. Measure checked
+pool vs final witness coverage, answer coverage, exact-source fidelity, full
+provider usage, latency and negative controls. First run the public integration
+scenario `tests/test_checked_evidence_graph_integration.py`; keep historical
+frozen questions and rubrics unchanged.
+
 ## Checked context portions
 
 The native project documentation response includes `more_context` after joint

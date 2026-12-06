@@ -89,6 +89,9 @@ def _tool_spec(raw: dict[str, Any], *, config: DocsServerConfig) -> ToolSpec:
 
 
 def build_docs_surface(config: DocsServerConfig) -> DocsMcpSurface:
+    # Reject incompatible experimental profiles before validating model assets.
+    from docmancer.docs.application.checked_evidence_graph import validate_model_free
+    validate_model_free()
     specs: list[ToolSpec] = []
     for raw in RAW_TOOLS:
         name = str(raw.get("name") or "")

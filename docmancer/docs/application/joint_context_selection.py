@@ -34,6 +34,7 @@ from docmancer.retrieval.lexical_terms import (
 from docmancer.docs.domain.query_reference_binding import prepare_reference_probe
 
 from .context_json import serialize_context_json
+from . import checked_evidence_graph as evidence_graph
 from .context_continuation import continuation_fingerprint, continuation_metadata
 from .context_query_probes import authoritative_queries, literal_query_probe
 from .experimental_context_finalization import _rebuild
@@ -302,14 +303,16 @@ def finalize_joint_context_delivery(payload: dict, snapshot: dict, retrieval: di
     """Reprice the final bound packet without acquiring or issuing more sources."""
     cap = experimental_context_max_tokens()
     selection = payload.get("source_selection") or {}
-    if cap is None or selection.get("policy") != POLICY:
+    if cap is None or selection.get("policy") not in ({POLICY} | evidence_graph.POLICIES):
         return payload, snapshot
     limit = _delivery_limit(retrieval, cap)
     result, bound = payload, snapshot
     while result.get("sources") and not _delivery_fits(result, limit):
         # Retract whole rows from the last added group if the final envelope
         # changed. Recompute attribution; source fields remain indivisible.
-        result, bound = _selected_packet(result, bound, retrieval, result["sources"][:-1],
+        count = (evidence_graph.retraction_count(result, retrieval)
+                 if selection.get("policy") in evidence_graph.POLICIES else 1)
+        result, bound = _selected_packet(result, bound, retrieval, result["sources"][:-count],
                                          selection={**selection, "budget_limited": True})
     return result, bound
 
@@ -339,6 +342,7 @@ def _continuation_settings() -> dict:
         **study.continuation_settings(),
         **({"qwen_pool_study": pool_study.receipt()} if pool_study.enabled else {}),
         **presentation_settings(),
+        **({evidence_graph.ENV: evidence_graph.policy()} if evidence_graph.enabled() else {}),
         **{name: _experiment(name) for name in _EXPERIMENT_CHOICES},
         "DOCATLAS_EXPERIMENT_POOL_PRUNE": pool_prune_mode(JOINT_POOL_PRUNE_DEFAULT),
         "selector": experimental_selector_settings(),
@@ -380,6 +384,7 @@ def select_joint_context(
     study, pool_study = _study_options()
     if type(portion) is not int or portion < 1:
         raise ValueError("invalid_context_portion")
+    evidence_graph.validate_model_free()
     minimal = validated_minimal_context_enabled()
     if minimal:
         from .minimal_context_selection import select_minimal_context
@@ -508,6 +513,13 @@ def _select_portion(payload: dict, snapshot: dict, retrieval: dict, *,
     # to reconstruct a question from retrieved text or generated probes.
     if not queries:
         raise ValueError("joint_context_selection_requires_authoritative_queries")
+    if evidence_graph.enabled():
+        graph = evidence_graph.select_graph_portion(
+            payload, snapshot, retrieval, cap=cap, limit=limit, queries=queries,
+            max_source_references=max_source_references,
+        )
+        if graph is not None:
+            return graph
     paired = paired_qwen_enabled()
     validate_paired_native_settings((terms_mode, priority_mode, fusion_mode, cut_mode))
     paired_trace = PoolTrace(retrieval, cap, limit, max_source_references,

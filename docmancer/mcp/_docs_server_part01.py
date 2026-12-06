@@ -170,6 +170,15 @@ def call_docs_tool_payload(
     surface: DocsMcpSurface | None = None,
 ) -> dict[str, Any]:
     args = dict(arguments or {})
+    if name == "get_docs_context":
+        from docmancer.docs.application.checked_evidence_graph import validate_model_free
+        try:
+            validate_model_free()
+        except ValueError as exc:
+            return build_mcp_error_payload(
+                reason_code="checked_evidence_graph_config", message=str(exc),
+                tool=name, phase="validation", retryable=False,
+            )
     active_surface = surface or current_docs_surface()
     handler = active_surface.handlers.get(name)
     if handler is None:
