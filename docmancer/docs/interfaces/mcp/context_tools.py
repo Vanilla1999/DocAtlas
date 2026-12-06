@@ -1,9 +1,7 @@
 from __future__ import annotations
 
 from docmancer.docs.application.docs_context_projection import project_docs_context
-from docmancer.docs.application.source_continuation import (
-    bind_project_source_continuations,
-)
+from docmancer.docs.application.source_continuation import bind_project_source_continuations
 from docmancer.docs.application.recovery import projection_recovery_action
 from copy import deepcopy
 from dataclasses import asdict, is_dataclass
@@ -15,9 +13,7 @@ from docmancer.docs.documentation_language import record_translation, translated
 import math
 from typing import Any
 from ._context_diagnostics import _observe_same_call_diagnostics
-from ._context_recovery_actions import (
-    _replace_network_retries_with_prepare_actions,
-)
+from ._context_recovery_actions import _replace_network_retries_with_prepare_actions
 from docmancer.docs.application.action_packet import build_action_packet, validate_action_packet
 from docmancer.docs.application.evidence_selection import AggregateMixedSelectionDecision, SelectionDecision
 from docmancer.docs.interfaces.mcp.recovery_projection import (
