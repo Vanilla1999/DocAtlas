@@ -66,8 +66,10 @@ def replay_saved(args, cases, docs):
             family, ident = case["project_group"], case["id"]
             dest = args.output / arm / family
             row = baseline.read(dest / (ident + ".score.json"))
-            wire = baseline.read(dest / (ident + ".json"))
-            text = baseline.model_visible_text(wire, "text")
+            receipt = baseline.read(dest / (ident + ".json"))
+            if receipt["tool"] != "get_docs_context" or receipt["request"]["question"] != case["question"]:
+                raise ValueError(f"saved request mismatch: {arm}/{ident}")
+            text = baseline.model_visible_text(receipt["wire"], "text")
             sources, errors, _, count = baseline.docatlas_rows(text, args.work / family / "project", docs[family])
             if (errors or row["errors"] or row["id"] != ident or row["arm"] != arm
                     or row["score"] != baseline.assess(case, sources) or row["visible_rows"] != count

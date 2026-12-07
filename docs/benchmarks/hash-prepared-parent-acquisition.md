@@ -64,3 +64,10 @@ traces per arm. Empty M1 and M4 have no stage trace. The follow-up registers
 the behavioral module and fixes accounting of empty public replies without
 claiming an observed stage. It replays the saved 88 replies with identical
 product source rather than repeating the comparison solely to fix the harness.
+
+Validation run [47928152139](https://github.com/Vanilla1999/DocAtlas/actions/runs/47928152139):
+all five public integration scenarios and module size passed, including the
+new nonadjacent ancestor recovery, no-seed negative, scope, stale-source
+and read-only checks. The first saved-reply replay stopped at the wrapper
+format (the exact MCP response is under `wire`); the replay adapter was
+corrected, not the product or gold. No new comparative MCP calls were made.
