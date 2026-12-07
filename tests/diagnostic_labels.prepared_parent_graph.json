@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "module_labels": {
+    "tests/test_prepared_parent_graph_integration.py": "behavioral"
+  },
+  "module_node_hashes": {
+    "tests/test_prepared_parent_graph_integration.py": "b9d8c8fad6bcd01a028d22bdb3d2359bae5801d0c91e279b2233eacbc7b620d5"
+  },
+  "node_overrides": {}
+}

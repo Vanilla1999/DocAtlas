@@ -216,12 +216,13 @@ async def run_docatlas(args, cases, docs):
                                         catalog_entry_hash=catalog_entry_hash(e))
                                    for e in read_project_docs_catalog(project).entries])
         before, before_files = None, None
-        for arm, (mode, terms) in ARMS.items():
+        for arm, (mode, terms) in getattr(args, "arms", ARMS).items():
             dest = args.output / arm / family
             dest.mkdir(parents=True)
             server_env = dict(env, DOCATLAS_EXPERIMENT_EVIDENCE_GRAPH=mode,
                               DOCATLAS_EXPERIMENT_JOINT_TERMS=terms,
-                              DOCATLAS_EXPERIMENT_PAIRED_TRACE=str(dest / "pool.jsonl"))
+                              DOCATLAS_EXPERIMENT_ACQUISITION_GRAPH=getattr(args, "acquisition_graphs", {}).get(arm, "off"),
+                              DOCATLAS_EXPERIMENT_PAIRED_TRACE=str(dest / getattr(args, "trace_filename", "pool.jsonl")))
             save(dest / "profile.json", {k: v for k, v in server_env.items() if k.startswith("DOCATLAS_")})
             params = StdioServerParameters(command=str(Path(sys.prefix) / "bin/doc-atlas"),
                                           args=["mcp", "docs-serve"], env=server_env, cwd=str(home))

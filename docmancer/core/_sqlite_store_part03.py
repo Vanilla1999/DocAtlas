@@ -359,6 +359,9 @@ class _SQLiteStorePart03:
             raise ValueError("expand must be none, adjacent or page")
         rows = self._search_rows(text, ACQUISITION_CANDIDATES, filters=filters)
         native_count = len(rows)
+        from docmancer.retrieval.prepared_parent_graph import enabled as parent_graph_enabled, expand_prepared_parents
+        parent_graph = parent_graph_enabled()
+        native_rows = rows if parent_graph else ()
         import os
         hybrid = os.environ.get("DOCATLAS_EXPERIMENT_ACQUISITION_E5", "0")
         if hybrid not in {"0", "1"}:
@@ -400,6 +403,9 @@ class _SQLiteStorePart03:
                                          "_expansion_anchor_id": int(row["id"]),
                                          "_expansion_anchor_rank": rank})
             rows = [*rows, *expanded]
+        if parent_graph and hybrid == "0":
+            rows = expand_prepared_parents(self, rows, native_rows, filters=filters,
+                                           ceiling=ACQUISITION_CANDIDATES)
         selected: list[dict[str, Any]] = []
         seen_ids: set[int] = set()
         token_total = byte_total = skipped = 0
@@ -438,6 +444,12 @@ class _SQLiteStorePart03:
             "expansion": expand,
             "statistics_scope": "source_matching_windows_in_filtered_fts_pool",
         }
+        if parent_graph:
+            acquisition["prepared_parent_graph"] = {
+                "mode": "parents-v1",
+                "added_before_resource_caps": sum(row.get("_expansion_mode") == "prepared_parent" for row in rows),
+                "admitted_added_rows": sum(row.get("_expansion_mode") == "prepared_parent" for row in selected),
+            }
         results: list[RetrievedChunk] = []
         for row in selected:
             cost = float(row["rank"])
@@ -445,7 +457,7 @@ class _SQLiteStorePart03:
             metadata = json.loads(row["metadata_json"] or "{}")
             if "_expansion_anchor_id" in row:
                 metadata["expansion"] = {
-                    "mode": expand, "anchor_section_id": row["_expansion_anchor_id"],
+                    "mode": row.get("_expansion_mode", expand), "anchor_section_id": row["_expansion_anchor_id"],
                     "anchor_rank": row["_expansion_anchor_rank"],
                 }
             metadata.update({
