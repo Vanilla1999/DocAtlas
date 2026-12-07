@@ -1,0 +1,66 @@
+name: HASH prepared-parent integration and saved-reply replay
+on:
+  push:
+    branches: [experiment/hash-prepared-parent-acquisition]
+    paths:
+      - 'tests/test_prepared_parent_graph_integration.py'
+      - 'tests/diagnostic_labels.prepared_parent_graph.json'
+      - 'eval/hash_prepared_parent_compare.py'
+      - '.github/workflows/hash-prepared-parent-validation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  integration-replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DOCATLAS_OFFLINE: '1'
+      DOCATLAS_AUTO_VECTORS: '0'
+      PYTHONUNBUFFERED: '1'
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - name: Install pinned runtime
+        run: |
+          set -euo pipefail
+          python -m pip install uv==0.9.25
+          uv sync --frozen --extra dev --extra embeddings-openai
+          mkdir -p "$RUNNER_TEMP/parent-validation"
+          export TIKTOKEN_CACHE_DIR="$RUNNER_TEMP/hash-tokenizer"
+          echo "TIKTOKEN_CACHE_DIR=$TIKTOKEN_CACHE_DIR" >> "$GITHUB_ENV"
+          .venv/bin/python -c 'import tiktoken; tiktoken.get_encoding("o200k_base")'
+          df -h "$RUNNER_TEMP"
+      - name: Public integration and module size
+        run: |
+          set -o pipefail
+          .venv/bin/python scripts/check_python_module_size.py
+          .venv/bin/python -m pytest -vv tests/test_checked_evidence_graph_integration.py tests/test_prepared_parent_graph_integration.py --junitxml="$RUNNER_TEMP/parent-validation/integration.xml" | tee "$RUNNER_TEMP/parent-validation/integration.log"
+      - name: Download exact previous comparison (no product rerun)
+        if: always() && !cancelled()
+        uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16
+        with:
+          name: hash-prepared-parent-comparison
+          run-id: 47927088405
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/parent-replay
+      - name: Re-score all 88 saved raw public replies
+        if: always() && !cancelled()
+        run: |
+          set -o pipefail
+          .venv/bin/python -m eval.hash_prepared_parent_compare --work "$RUNNER_TEMP/parent-work" --output "$RUNNER_TEMP/parent-replay/comparison" --replay 2>&1 | tee "$RUNNER_TEMP/parent-validation/replay.log"
+          cp "$RUNNER_TEMP/parent-replay/comparison/summary.replay.json" "$RUNNER_TEMP/parent-validation/summary.replay.json"
+      - name: Preserve compact validation receipts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: hash-prepared-parent-validation
+          path: ${{ runner.temp }}/parent-validation
+          retention-days: 30

@@ -4,9 +4,6 @@ on:
     branches: [experiment/hash-prepared-parent-acquisition]
     paths:
       - 'docmancer/**'
-      - 'eval/hash*compare.py'
-      - 'tests/test*graph_integration.py'
-      - '.github/workflows/hash-prepared-parent-comparison.yml'
   workflow_dispatch:
 permissions:
   contents: read
