@@ -193,6 +193,9 @@ def build_checked_edges(rows: list[dict], snapshot: dict, *, structural=False) -
                                                    link.start, link.end))
     if structural:
         edges.update(_structural_edges(documents, owners))
+        from docmancer.retrieval.prepared_parent_graph import enabled as parent_graph_enabled
+        if parent_graph_enabled():
+            edges.update(_prepared_heading_edges(documents, owners))
     return tuple(sorted(edges, key=lambda e: (e.origin, e.target, e.kind, e.witness_start, e.witness_end)))
 
 
@@ -236,6 +239,38 @@ def _structural_edges(documents, owners):
             yield EvidenceEdge(i, k, kind, following.char_start, next_body)
             yield EvidenceEdge(k, i, "parent_section" if kind == "child_section" else kind,
                                following.char_start, next_body)
+
+
+def _prepared_heading_edges(documents, owners):
+    """Recheck the immediate author-heading relation on the live source.
+
+    Intervening sibling sections need not be retrieved. Both endpoints must
+    already be checked occurrences in exactly the same canonical document.
+    Only parent context is proposed, never semantic entailment.
+    """
+    for identity, doc in documents.items():
+        stack = []
+        for index, child in enumerate(doc.parents):
+            if not child.level:
+                continue
+            while stack and doc.parents[stack[-1]].level >= child.level:
+                stack.pop()
+            if stack:
+                parent_index = stack[-1]
+                parent = doc.parents[parent_index]
+                if (parent.heading_path == child.heading_path[:-1]
+                        and parent.heading_levels == child.heading_levels[:-1]):
+                    body_start = _body_start(doc, index)
+                    parent_start = _body_start(doc, parent_index)
+                    targets = sorted(owners.get((identity, parent_index), ()),
+                                     key=lambda row: (row[1], row[2], row[0]))
+                    targets = [row for row in targets if row[2] > parent_start][:MAX_LINKED_ROWS]
+                    for origin, _, end in owners.get((identity, index), ()):
+                        if end > body_start:
+                            for target, _, _ in targets:
+                                yield EvidenceEdge(origin, target, "parent_section",
+                                                   child.char_start, body_start)
+            stack.append(index)
 
 
 def select_graph_portion(payload, snapshot, retrieval, *, cap, limit, queries, max_source_references):
