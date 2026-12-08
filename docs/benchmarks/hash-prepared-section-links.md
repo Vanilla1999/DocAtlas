@@ -185,3 +185,38 @@ Full evidence: artifact 16148286274, 330568109 bytes, SHA256
 999c50d3c7034859b3846c3f3b0d57efbafa6c05bcbef2c987e745f70897f556.
 A parallel historical raw comparison (48017190600) was also triggered by
 the changed shared benchmark script; it is not part of corrected totals.
+
+## Verified corrected-language loss audit
+
+[CI 48020869601](https://github.com/Vanilla1999/DocAtlas/actions/runs/48020869601):
+PASS. Offline replay verified 96 corrected context replies, four untranslated
+controls and 22 language status replies. Recomputed source spans, token counts,
+frozen scores and all recorded phase scores; compared request translations and
+language status to the historical first request and prepared catalog digest.
+No new product or generator calls. Product unchanged since 28f550c.
+
+Both corrected arms deliver all 51 frozen positions to the eligible pool,
+48 to the final packet. P03 and E04 again contain the question-essential
+literal evidence, with original strict gold unchanged. Supplementary post-run
+diagnostic: 50/51 positions and 34/35 supported cases in both arms. These
+are known-corpus witness checks, not generated-answer or blind accuracy.
+
+E01: full enumeration in configuration-files.md lines 19–29, native/acquired
+rank 68 (one-based), checked index 67. After 18 selected rows, the explicit
+bundle (67,35,100), seed 67 and repeated single row 67 are rejected with
+wire_budget in both arms. Final actual text: 2353 tokens in each arm.
+Only eslint.config.js among six names is present. This reproduces the next
+downstream loss after complete acquisition. No new pricing ablation yet.
+
+M1: native lexical union already 8/8, all 21 rows delivered; no new
+multilingual algorithm required by this test. Raw untranslated controls remain
+0/8. M4 has no expected positions and returns nonempty packets after translation.
+All nine unsupported frozen cases have nonempty retrieval in both corrected
+arms; total context cost across them is 20760 / 20824 tokens. Not evidence of
+hallucination or incorrect abstention, since no answer generator was called.
+
+Next isolate final-representation cost and ranking/selection on the same
+verified pool, with the original 3000-token/12000-byte cap, not by modifying
+BM25 or Otsu. Evaluate additional unseen list/default/condition questions
+separately before claiming broader improvement. Do not mix the deliberately
+constructed XL04 multi-hop limit into the original 51-position denominator.
