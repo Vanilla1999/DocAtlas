@@ -1,0 +1,61 @@
+name: HASH selector loss forensics
+on:
+  push:
+    branches: [experiment/hash-selector-loss-forensics]
+    paths:
+      - 'eval/hash_selector_forensics*.py'
+      - '.github/workflows/hash-selector-loss-forensics.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  selector-forensics:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DOCATLAS_OFFLINE: '1'
+      DOCATLAS_AUTO_VECTORS: '0'
+      PYTHONUNBUFFERED: '1'
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - name: Install pinned runtime
+        run: |
+          set -euo pipefail
+          python -m pip install uv==0.9.25
+          uv sync --frozen --extra dev --extra embeddings-openai
+          mkdir -p "$RUNNER_TEMP/selector-audit"
+          export TIKTOKEN_CACHE_DIR="$RUNNER_TEMP/hash-tokenizer"
+          echo "TIKTOKEN_CACHE_DIR=$TIKTOKEN_CACHE_DIR" >> "$GITHUB_ENV"
+          .venv/bin/python -c 'import tiktoken; tiktoken.get_encoding("o200k_base")'
+          df -h "$RUNNER_TEMP"
+      - name: Download corrected saved evidence
+        uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16
+        with:
+          name: hash-language-preflight-comparison
+          run-id: 48017190757
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/selector-replay
+      - name: Replay selector decisions and measure coverage redundancy
+        run: |
+          set -o pipefail
+          .venv/bin/python -m eval.hash_selector_forensics --comparison "$RUNNER_TEMP/selector-replay/comparison" --output "$RUNNER_TEMP/selector-audit/forensics.json" | tee "$RUNNER_TEMP/selector-audit/forensics.log"
+      - name: Targeted public MCP guard-order ablation
+        if: always() && !cancelled()
+        run: |
+          set -o pipefail
+          .venv/bin/python -m eval.hash_selector_forensics_run --work "$RUNNER_TEMP/selector-work" --output "$RUNNER_TEMP/selector-audit/price-ablation" | tee "$RUNNER_TEMP/selector-audit/price-ablation.log"
+      - name: Preserve compressed forensic evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: hash-selector-loss-forensics
+          path: ${{ runner.temp }}/selector-audit
+          retention-days: 7
