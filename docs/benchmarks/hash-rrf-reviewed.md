@@ -44,3 +44,16 @@ New integration coverage uses public MCP for continuation, incompatible
 settings, scope, exact repeated/literal-heading ownership and stale sources.
 Preserve raw receipts and compressed traces. Do not merge or switch defaults
 if qualification fails. Strict gold remains unchanged.
+
+## First qualification attempt
+
+[CI 48045601937](https://github.com/Vanilla1999/DocAtlas/actions/runs/48045601937):
+module size PASS; all ten public integration scenarios PASS (5.95s).
+Comparison stopped before preparation or context calls: the historical H20
+corpus commit is no longer reachable in the checked-out Git history, although
+its tree remains accessible through the GitHub API. Independently compared the
+historical tree to the current tree: all 14 source blob IDs and the source
+manifest blob ID match exactly. Freeze those original Git object IDs in
+`eval/hash_rrf_h20_blob_pins.json`; verify local Git blob SHA-1, manifest SHA256
+and byte count in the offline benchmark instead of requiring a detached commit
+in the checkout. No change to source bytes, questions, gold, or product code.

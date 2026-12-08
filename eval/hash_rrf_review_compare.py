@@ -11,6 +11,7 @@ import argparse
 import asyncio
 from collections import defaultdict
 import gzip
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -37,7 +38,15 @@ def additional_inputs(cases, docs):
     if len(qs["cases"]) != 20 or set(by_id) != {row["id"] for row in qs["cases"]}:
         raise ValueError("H20 inventory changed")
     ext = baseline.REPO / "eval/evidence_quality_v2"
-    source_manifest = baseline.read(ext / "source-manifest.json")
+    pins = baseline.read(Path(__file__).with_name("hash_rrf_h20_blob_pins.json"))
+    if pins["corpus_ref"] != gold["corpus_ref"]:
+        raise ValueError("H20 corpus ref mismatch")
+    manifest_path = ext / "source-manifest.json"
+    manifest_raw = manifest_path.read_bytes()
+    if pins["files"].get(str(manifest_path.relative_to(baseline.REPO))) != hashlib.sha1(
+            f"blob {len(manifest_raw)}\x00".encode()+manifest_raw).hexdigest():
+        raise ValueError("H20 source manifest differs from original corpus tree")
+    source_manifest = baseline.read(manifest_path)
     for item in source_manifest["sources"]:
         family = "h20-" + item["project"]
         path = item["path"]
@@ -45,11 +54,10 @@ def additional_inputs(cases, docs):
         raw = baseline.checked(actual, item["sha256"])
         if len(raw) != item["bytes"]:
             raise ValueError("H20 source bytes changed")
-        historical = subprocess.check_output(
-            ["git", "show", gold["corpus_ref"]+":"+str(actual.relative_to(baseline.REPO))],
-            cwd=baseline.REPO)
-        if historical != raw:
-            raise ValueError("H20 source differs from original frozen corpus")
+        relative = str(actual.relative_to(baseline.REPO))
+        blob = hashlib.sha1(f"blob {len(raw)}\x00".encode()+raw).hexdigest()
+        if pins["files"].get(relative) != blob:
+            raise ValueError("H20 source differs from original frozen corpus tree")
         docs.setdefault(family, {})[path] = raw.decode("utf-8")
     for q in qs["cases"]:
         g = by_id[q["id"]]
@@ -68,7 +76,8 @@ def additional_inputs(cases, docs):
     return {"corpus_ref": gold["corpus_ref"],
             "questions_sha256": baseline.sha((root/"holdout20_questions.json").read_bytes()),
             "gold_sha256": baseline.sha((root/"holdout20_gold.json").read_bytes()),
-            "manifest_sha256": baseline.sha((ext/"source-manifest.json").read_bytes())}
+            "manifest_sha256": baseline.sha((ext/"source-manifest.json").read_bytes()),
+            "blob_pins_sha256": baseline.sha(Path(__file__).with_name("hash_rrf_h20_blob_pins.json").read_bytes())}
 
 
 def _wire_rows(text):
