@@ -228,6 +228,8 @@ async def run_docatlas(args, cases, docs):
                               DOCATLAS_EXPERIMENT_JOINT_TERMS=terms,
                               DOCATLAS_EXPERIMENT_ACQUISITION_GRAPH=getattr(args, "acquisition_graphs", {}).get(arm, "off"),
                               DOCATLAS_EXPERIMENT_PAIRED_TRACE=str(dest / getattr(args, "trace_filename", "pool.jsonl")))
+            if hasattr(args, "graph_scoring"):
+                server_env["DOCATLAS_EXPERIMENT_GRAPH_SCORING"] = args.graph_scoring[arm]
             save(dest / "profile.json", {k: v for k, v in server_env.items() if k.startswith("DOCATLAS_")})
             params = StdioServerParameters(command=str(Path(sys.prefix) / "bin/doc-atlas"),
                                           args=["mcp", "docs-serve"], env=server_env, cwd=str(home))

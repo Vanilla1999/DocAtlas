@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "module_labels": {
+    "tests/test_checked_heading_rrf_integration.py": "behavioral"
+  },
+  "module_node_hashes": {
+    "tests/test_checked_heading_rrf_integration.py": "c51c4075f6fff6a64457cb784f52f3c5feeefe6c556996c44f186e68aff0fb04"
+  },
+  "node_overrides": {}
+}
