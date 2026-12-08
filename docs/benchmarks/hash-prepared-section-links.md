@@ -28,3 +28,50 @@ exact relative path when another basename exists, and a two-hop chain that
 the deliberately single-hop graph cannot fully recover. Integration checks
 cover exact provenance, scoped module exclusion, navigation/code/ambiguous
 targets, focused path, stale source, read-only state and delivery caps.
+
+## Measured result: 96 public MCP calls
+
+[CI 48008229149](https://github.com/Vanilla1999/DocAtlas/actions/runs/48008229149),
+product commit `28f550ce89faddc3a994da72a6c87c22aa21bb5d`: PASS, eight integration
+checks and module size, 48 questions in each arm. No runtime errors or
+changed frozen gold. Generator calls zero. Same runner and instrumentation.
+
+| Metric (44 original cases) | Parents | Parents + links |
+| --- | ---: | ---: |
+| Native top strict positions /51 | 42 | 42 |
+| Acquired /51 | 43 | 43 |
+| Checked /51 | 43 | 43 |
+| After pruning /51 | 43 | 43 |
+| Eligible /51 | 43 | 43 |
+| Final selected /51 | 40 | 40 |
+| Wire /51 | 40 | 40 |
+| Complete supported cases /35 | 31 | 31 |
+| Median tokens | 2351 | 2349 |
+| Total tokens | 92036 | 92083 |
+| Median seconds | 1.992 | 2.019 |
+
+Native and acquired inventories observed on all 44; checked and later phases
+observed for 42 (M1 and M4 have empty acquisition; no inner trace).
+No strict regression on frozen corpus. No increase in frozen coverage.
+Constructed cross-document cases: 4/9 -> 8/9 positions and 0/4 -> 3/4 complete.
+XL01 inline, XL02 reference-style and XL03 exact relative path all recovered
+2/2; XL04 recovers 2/3 (second hop absent from acquisition by design).
+No additional losses after expansion on the four constructed cases.
+
+## Remaining loss boundaries
+
+M1: actual native_top=0 and acquired=0 for both modes, rather than inference
+from a missing checked trace. A graph cannot start. M2 remains recovered.
+E01: full witness exists in the 256 native/acquired/checked rows, survives
+149 post-prune and 176 eligible rows, but absent from 18 selected rows and
+public reply. P03/E04 strict blocks likewise disappear at selection; check
+essential literal content separately, as their historical strict scores
+were known to overstate missing answer facts. No additional loss between
+selected and public witness scores. Multi-hop XL04 is a separate, deliberately
+constructed acquisition limit, not a regression in the old benchmark.
+
+Full raw evidence: artifact 16144067592, 329542722 bytes, SHA256
+d2fa8c530a6ea811aa1748963271db8b4294e5e946a253cf22dc1fb4451a4c90.
+The follow-up offline audit uses these same saved responses and traces rather
+than additional comparative product calls. No general generated-answer or
+held-out quality claim; keep Draft.
