@@ -1,0 +1,50 @@
+name: HASH paired greedy and bounded exchange study
+on:
+  push:
+    branches: [experiment/hash-selector-exchange]
+    paths:
+      - 'eval/hash_selector_exchange*.py'
+      - 'eval/hash_graph_compare.py'
+      - '.github/workflows/hash-selector-exchange.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  public-comparison:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      DOCATLAS_OFFLINE: '1'
+      DOCATLAS_AUTO_VECTORS: '0'
+      PYTHONUNBUFFERED: '1'
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - name: Install pinned runtime and check disk
+        run: |
+          set -euo pipefail
+          python -m pip install uv==0.9.25
+          uv sync --frozen --extra dev --extra embeddings-openai
+          mkdir -p "$RUNNER_TEMP/exchange-artifacts"
+          export TIKTOKEN_CACHE_DIR="$RUNNER_TEMP/hash-tokenizer"
+          echo "TIKTOKEN_CACHE_DIR=$TIKTOKEN_CACHE_DIR" >> "$GITHUB_ENV"
+          .venv/bin/python -c 'import tiktoken; tiktoken.get_encoding("o200k_base")'
+          df -h "$RUNNER_TEMP"
+          test "$(df -Pk "$RUNNER_TEMP" | tail -1 | awk '{print $4}')" -ge 2097152
+          .venv/bin/python scripts/check_python_module_size.py
+      - name: Paired 48-case public MCP comparison
+        run: |
+          set -o pipefail
+          .venv/bin/python -m eval.hash_selector_exchange_compare --work "$RUNNER_TEMP/exchange-work" --output "$RUNNER_TEMP/exchange-artifacts/comparison" 2>&1 | tee "$RUNNER_TEMP/exchange-artifacts/comparison.log"
+      - name: Preserve exact replies and compact compressed traces
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: hash-selector-exchange-study
+          path: ${{ runner.temp }}/exchange-artifacts
+          retention-days: 7

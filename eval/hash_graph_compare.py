@@ -229,8 +229,12 @@ async def run_docatlas(args, cases, docs):
                               DOCATLAS_EXPERIMENT_ACQUISITION_GRAPH=getattr(args, "acquisition_graphs", {}).get(arm, "off"),
                               DOCATLAS_EXPERIMENT_PAIRED_TRACE=str(dest / getattr(args, "trace_filename", "pool.jsonl")))
             save(dest / "profile.json", {k: v for k, v in server_env.items() if k.startswith("DOCATLAS_")})
-            params = StdioServerParameters(command=str(Path(sys.prefix) / "bin/doc-atlas"),
-                                          args=["mcp", "docs-serve"], env=server_env, cwd=str(home))
+            launcher = getattr(args, "server_launcher", None)
+            params = StdioServerParameters(
+                command=sys.executable if launcher else str(Path(sys.prefix) / "bin/doc-atlas"),
+                args=[str(launcher), arm] if launcher else ["mcp", "docs-serve"],
+                env=server_env, cwd=str(home),
+            )
             with (dest / "stderr.log").open("w") as stderr:
                 async with stdio_client(params, errlog=stderr) as streams:
                     async with ClientSession(*streams) as session:
