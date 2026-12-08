@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "module_labels": {
+    "tests/test_prepared_section_links_integration.py": "behavioral"
+  },
+  "module_node_hashes": {
+    "tests/test_prepared_section_links_integration.py": "7809e7fc68228b18f3b28092f13be7d8fab98f005bc02c0c44a78842fa1d8d6a"
+  },
+  "node_overrides": {}
+}

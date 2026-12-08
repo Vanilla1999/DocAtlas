@@ -1,0 +1,56 @@
+name: HASH corrected-language remaining-loss audit
+on:
+  push:
+    branches: [experiment/hash-prepared-section-links]
+    paths:
+      - 'eval/hash_language_loss_audit.py'
+      - '.github/workflows/hash-language-loss-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DOCATLAS_OFFLINE: '1'
+      DOCATLAS_AUTO_VECTORS: '0'
+      PYTHONUNBUFFERED: '1'
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - name: Install pinned runtime
+        run: |
+          set -euo pipefail
+          python -m pip install uv==0.9.25
+          uv sync --frozen --extra dev --extra embeddings-openai
+          mkdir -p "$RUNNER_TEMP/loss-audit"
+          export TIKTOKEN_CACHE_DIR="$RUNNER_TEMP/hash-tokenizer"
+          echo "TIKTOKEN_CACHE_DIR=$TIKTOKEN_CACHE_DIR" >> "$GITHUB_ENV"
+          .venv/bin/python -c 'import tiktoken; tiktoken.get_encoding("o200k_base")'
+          df -h "$RUNNER_TEMP"
+      - name: Read exact saved comparison (no product rerun)
+        uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16
+        with:
+          name: hash-language-preflight-comparison
+          run-id: 48017190757
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/link-replay
+      - name: Verify raw replies and audit remaining decisions
+        run: |
+          set -o pipefail
+          .venv/bin/python -m eval.hash_language_loss_audit --comparison "$RUNNER_TEMP/link-replay/comparison" --work "$RUNNER_TEMP/language-work" --output "$RUNNER_TEMP/loss-audit/remaining-loss.json" | tee "$RUNNER_TEMP/loss-audit/audit.log"
+      - name: Preserve compact audit receipts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: hash-language-loss-audit
+          path: ${{ runner.temp }}/loss-audit
+          retention-days: 30

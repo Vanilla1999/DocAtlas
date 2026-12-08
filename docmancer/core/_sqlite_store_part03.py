@@ -359,7 +359,7 @@ class _SQLiteStorePart03:
             raise ValueError("expand must be none, adjacent or page")
         rows = self._search_rows(text, ACQUISITION_CANDIDATES, filters=filters)
         native_count = len(rows)
-        from docmancer.retrieval.prepared_parent_graph import enabled as parent_graph_enabled, expand_prepared_parents
+        from docmancer.retrieval.prepared_parent_graph import enabled as parent_graph_enabled, expand_prepared_parents, mode as parent_graph_mode
         parent_graph = parent_graph_enabled()
         native_rows = rows if parent_graph else ()
         import os
@@ -446,10 +446,15 @@ class _SQLiteStorePart03:
         }
         if parent_graph:
             acquisition["prepared_parent_graph"] = {
-                "mode": "parents-v1",
+                "mode": parent_graph_mode(),
                 "added_before_resource_caps": sum(row.get("_expansion_mode") == "prepared_parent" for row in rows),
                 "admitted_added_rows": sum(row.get("_expansion_mode") == "prepared_parent" for row in selected),
+                **({"linked_before_resource_caps": sum(row.get("_expansion_mode") == "prepared_section_link" for row in rows),
+                    "linked_admitted_rows": sum(row.get("_expansion_mode") == "prepared_section_link" for row in selected)}
+                   if parent_graph_mode() == "parents-links-v1" else {}),
             }
+            from docmancer.retrieval.prepared_section_links import trace_inventory
+            trace_inventory(text, native_rows, selected, filters, parent_graph_mode())
         results: list[RetrievedChunk] = []
         for row in selected:
             cost = float(row["rank"])

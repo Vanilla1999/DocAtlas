@@ -1,0 +1,153 @@
+{
+  "cases": [
+    {
+      "id": "XL01",
+      "project_group": "link-inline",
+      "question": "Quasar handoff prerequisites?",
+      "answerability": "within_budget",
+      "documents": {
+        "ops.md": "# Quasar handoff\n\nQuasar handoff depends on [clearance](conditions.md#gate).\n",
+        "conditions.md": "# Gate\n\nTwo independent signatures are mandatory.\n"
+      },
+      "claims": [
+        [
+          "origin",
+          [
+            [
+              [
+                "ops.md",
+                "Quasar handoff depends on"
+              ]
+            ]
+          ]
+        ],
+        [
+          "condition",
+          [
+            [
+              [
+                "conditions.md",
+                "Two independent signatures are mandatory."
+              ]
+            ]
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "XL02",
+      "project_group": "link-reference",
+      "question": "Boreal spooler authorization?",
+      "answerability": "within_budget",
+      "documents": {
+        "ops.md": "# Boreal spooler\n\nBoreal spooler authorization requires [approval][permit].\n\n[permit]: rules.md#release\n",
+        "rules.md": "# Release\n\nA supervisor must record written consent.\n"
+      },
+      "claims": [
+        [
+          "origin",
+          [
+            [
+              [
+                "ops.md",
+                "Boreal spooler authorization requires"
+              ]
+            ]
+          ]
+        ],
+        [
+          "condition",
+          [
+            [
+              [
+                "rules.md",
+                "A supervisor must record written consent."
+              ]
+            ]
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "XL03",
+      "project_group": "link-relative",
+      "question": "Nimbus migration prerequisites?",
+      "answerability": "within_budget",
+      "documents": {
+        "ops/guide.md": "# Nimbus migration\n\nNimbus migration requires [clearance](../policy/limits.md#ceiling).\n",
+        "policy/limits.md": "# Ceiling\n\nMaximum permitted payload is 4096 bytes.\n",
+        "other/limits.md": "# Ceiling\n\nMaximum permitted payload is 9999 bytes.\n"
+      },
+      "claims": [
+        [
+          "origin",
+          [
+            [
+              [
+                "ops/guide.md",
+                "Nimbus migration requires"
+              ]
+            ]
+          ]
+        ],
+        [
+          "condition",
+          [
+            [
+              [
+                "policy/limits.md",
+                "Maximum permitted payload is 4096 bytes."
+              ]
+            ]
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "XL04",
+      "project_group": "link-chain",
+      "question": "Orion transfer prerequisites?",
+      "answerability": "within_budget",
+      "documents": {
+        "ops.md": "# Orion transfer\n\nOrion transfer requires [approval](approval.md#gate).\n",
+        "approval.md": "# Gate\n\nTwo signatures are mandatory. Follow [retention](retention.md#period).\n",
+        "retention.md": "# Period\n\nRetain the ledger for ninety days.\n"
+      },
+      "claims": [
+        [
+          "origin",
+          [
+            [
+              [
+                "ops.md",
+                "Orion transfer requires"
+              ]
+            ]
+          ]
+        ],
+        [
+          "condition",
+          [
+            [
+              [
+                "approval.md",
+                "Two signatures are mandatory."
+              ]
+            ]
+          ]
+        ],
+        [
+          "second_hop",
+          [
+            [
+              [
+                "retention.md",
+                "Retain the ledger for ninety days."
+              ]
+            ]
+          ]
+        ]
+      ]
+    }
+  ]
+}
