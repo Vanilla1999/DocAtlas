@@ -8,6 +8,7 @@ import gzip
 import json
 from pathlib import Path
 import subprocess
+from types import SimpleNamespace
 
 from eval import hash_graph_compare as baseline
 
@@ -60,6 +61,14 @@ def phase_receipts(args, cases, docs):
             dest = args.output / arm / family
             project = args.work / family / "project"
             questions = {case["question"]: case for case in cases if case["project_group"] == family}
+            protocol = getattr(args, "language_protocol", None)
+            if protocol is not None and not getattr(args, "raw_language_control", False):
+                for case in list(questions.values()):
+                    translated = protocol["translations"].get(case["id"])
+                    if translated:
+                        if translated in questions:
+                            raise ValueError("ambiguous phase trace question")
+                        questions[translated] = case
             inventories = defaultdict(lambda: {"native_top": [], "acquired": []})
             with gzip.open(dest / "pool.jsonl.gz", "rt", encoding="utf-8") as trace:
                 for line in trace:
@@ -108,9 +117,13 @@ async def run(args):
     args.arms, args.acquisition_graphs = ARMS, GRAPHS
     args.trace_filename = "pool.jsonl.gz"
     cases, docs = inputs()
+    if args.language_preflight:
+        from eval.hash_language_preflight import build_protocol
+        args.language_protocol = build_protocol(cases, docs)
     baseline.save(args.output / "manifest.json", {
         "commit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=baseline.REPO, text=True).strip(),
         "arms": ARMS, "graphs": GRAPHS, "cap": baseline.CAP,
+        "language_protocol": getattr(args, "language_protocol", None),
         "cases": [{"id": c["id"], "question_sha256": baseline.sha(c["question"].encode())} for c in cases],
         "sources": {family: {path: baseline.sha(s.encode()) for path, s in sources.items()}
                     for family, sources in docs.items()},
@@ -157,6 +170,51 @@ async def run(args):
             pair[arm] = {"wire": row["score"], "phases": observed, "missing_stage_presence": absent,
                          "tokens": row["size"]["actual_tokens"]}
         summary["per_case"].append({"id": ident, **pair})
+    if args.language_preflight:
+        protocol = args.language_protocol
+        status_receipts = []
+        for arm in ARMS:
+            for family in docs:
+                saved = baseline.read(args.output / arm / family / "language-status.json")
+                status_receipts.append({"arm": arm, "family": family, "seconds": saved["seconds"]})
+        summary["language_preflight"] = {
+            "recipe": protocol["recipe"], "status_calls": len(status_receipts),
+            "status_seconds": baseline.percentiles([r["seconds"] for r in status_receipts]),
+            "translated_cases": sorted(protocol["translations"]),
+            "translated_context_calls": sum(bool(r["language_protocol"]["search_question_sha256"]) for r in rows),
+            "unexpected_missing_native_trace": [
+                {"arm": r["arm"], "id": r["id"]} for r in rows
+                if "native_top" not in phases.get((r["arm"], r["id"]), {})
+            ],
+        }
+        # Isolate the intentional protocol violation from the corrected score.
+        # Same sources, catalog declarations, retrieval settings and cap;
+        # fresh preparation, two questions per arm, status still performed.
+        control = SimpleNamespace(
+            work=args.work / "raw-control", output=args.output / "raw-control",
+            arms=ARMS, acquisition_graphs=GRAPHS, trace_filename=args.trace_filename,
+            language_protocol=protocol, raw_language_control=True,
+        )
+        control.work.mkdir(mode=0o700)
+        control.output.mkdir()
+        control_cases = [c for c in cases if c["id"] in protocol["translations"]]
+        control_docs = {"meridian": docs["meridian"]}
+        control_rows = await baseline.run_docatlas(control, control_cases, control_docs)
+        control_phases = phase_receipts(control, control_cases, control_docs)
+        summary["raw_language_control"] = {
+            "calls": len(control_rows), "status_calls": len(ARMS),
+            "cases": [{"id": r["id"], "arm": r["arm"], "wire": r["score"],
+                       "phases": control_phases.get((r["arm"], r["id"]), {}),
+                       "tokens": r["size"]["actual_tokens"], "errors": r["errors"]}
+                      for r in control_rows],
+        }
+        if (len(control_rows) != len(ARMS) * len(control_cases)
+                or any(r["errors"] for r in control_rows)
+                or summary["language_preflight"]["unexpected_missing_native_trace"]
+                or summary["language_preflight"]["translated_context_calls"] != len(ARMS)*len(control_cases)):
+            summary["complete_inventory"] = False
+        for row in summary["raw_language_control"]["cases"]:
+            print("LANGUAGE_RAW_CONTROL " + json.dumps(row), flush=True)
     baseline.save(args.output / "summary.json", summary)
     print("LINK_COMPARISON_SUMMARY " + json.dumps(
         {key: value for key, value in summary.items() if key != "per_case"}), flush=True)
@@ -173,6 +231,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--work", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--language-preflight", action="store_true",
+                        help="corrected SKILL protocol; use historical translations and separate raw controls")
     args = parser.parse_args()
     args.work, args.output = args.work.absolute(), args.output.absolute()
     return asyncio.run(run(args))

@@ -195,12 +195,17 @@ async def run_docatlas(args, cases, docs):
     from docmancer.docs.project_docs_catalog import read_project_docs_catalog
 
     results = []
+    language_protocol = getattr(args, "language_protocol", None)
+    if language_protocol is not None:
+        from eval.hash_language_preflight import declare_catalog, preflight, request_for
     for family, documents in docs.items():
         home = args.work / family
         home.mkdir(mode=0o700)
         project = home / "project"
         write_project(project, documents)
         catalog = project / "docatlas.project-docs.yaml"
+        if language_protocol is not None:
+            declare_catalog(catalog, language_protocol["source_languages"][family])
         env = host_env(home)
         env.update(PYTHONNOUSERSITE="1", DOCATLAS_OFFLINE="1", DOCATLAS_AUTO_VECTORS="0",
                    DOCATLAS_MCP_ADMIN_TOOLS="0", DOCATLAS_MCP_ADVANCED_TOOLS="0",
@@ -240,10 +245,19 @@ async def run_docatlas(args, cases, docs):
                             inv = dict(storage_path=str(storage), generation_id=prepared["metrics"]["generation_id"])
                             save(dest / "snapshots.json", snapshots(inv, project, documents))
                             before, before_files = database(storage), files(project)
+                        language_status = None
+                        if language_protocol is not None:
+                            language_status = await preflight(
+                                call, session, project, catalog, dest,
+                                language_protocol["source_languages"][family],
+                            )
                         for case in cases:
                             if case["project_group"] != family:
                                 continue
-                            req = dict(project_path=str(project), scope="project", question=case["question"])
+                            req = (request_for(case, project, language_status, language_protocol,
+                                               raw_control=getattr(args, "raw_language_control", False))
+                                   if language_protocol is not None else
+                                   dict(project_path=str(project), scope="project", question=case["question"]))
                             result, wire, seconds = await call(session, "get_docs_context", req, dest / (case["id"] + ".json"))
                             text = model_visible_text(wire, "text")
                             sources, errors, selection, count = docatlas_rows(text, project, documents)
@@ -255,6 +269,13 @@ async def run_docatlas(args, cases, docs):
                             row = dict(id=case["id"], arm=arm, kind=case["answerability"], seconds=seconds,
                                        size=size, errors=errors, selection=selection, visible_rows=count,
                                        score=assess(case, sources))
+                            if language_status is not None:
+                                row["language_protocol"] = {
+                                    "question_language": language_protocol["question_languages"][case["id"]],
+                                    "declared_languages": language_status["language"]["languages"],
+                                    "search_question_sha256": sha(req["search_question"].encode()) if "search_question" in req else None,
+                                    "raw_control": getattr(args, "raw_language_control", False),
+                                }
                             save(dest / (case["id"] + ".score.json"), row)
                             results.append(row)
                             print(json.dumps(row, ensure_ascii=False), flush=True)

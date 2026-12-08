@@ -114,3 +114,28 @@ pool, compare final representation cost and answer-bearing evidence
 priorities independently. Do not increase the 3000-token cap or tune on
 E01 alone. Follow with unseen list/default/condition questions, and measure
 regressions on the old corpus. No merge or default change.
+
+## Methodological correction: SKILL language preflight
+
+The previous comparison deliberately exercised literal public MCP requests but
+did not emulate the SKILL's language step. Its eight missing M1 witness
+positions therefore characterize a raw untranslated search, not a correctly
+orchestrated host search. M4 is also Russian, with no supported witness.
+
+The corrected mode (`--language-preflight`) keeps all question, source and
+gold bytes unchanged. Temporary fixture catalogs explicitly declare their
+known English language. Meridian's declarations and six source hashes are
+checked against the historical Step14 A receipts. Each bound project/arm
+performs real `docs_status(action="project", include_language=true)` before
+retrieval, requiring declared English, exact current catalog SHA256 and all
+source declarations. Original questions are unchanged. Only the two Russian
+questions receive the exact first historical `search_question`; no speculative
+lookups or generated answers. Status requests and wall time are accounted for
+separately. The coordinate trace auditor maps both original and translated
+acquisition lanes to their case; its native/acquired counts are unions over
+the observed lanes, not a single Top-256 pool.
+
+Corrected comparison is separate from the historical raw request diagnostic;
+four additional deliberate untranslated controls on the same six declared
+documents (two modes, two Russian questions) are not included in the corrected
+44-case or four constructed-case totals. No product retrieval code is changed.
