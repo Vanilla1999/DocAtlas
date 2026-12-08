@@ -75,3 +75,42 @@ d2fa8c530a6ea811aa1748963271db8b4294e5e946a253cf22dc1fb4451a4c90.
 The follow-up offline audit uses these same saved responses and traces rather
 than additional comparative product calls. No general generated-answer or
 held-out quality claim; keep Draft.
+
+## Verified remaining-loss audit
+
+[CI 48009174886](https://github.com/Vanilla1999/DocAtlas/actions/runs/48009174886):
+PASS. Verified all 96 exact saved public replies, source spans, frozen
+scores and token counts with unchanged product source. Zero new product
+calls. Supplementary literal witness audit, not a change to the oracle:
+
+* P03: both modes deliver the complete POETRY_ naming rule (uppercase,
+  dots and dashes replaced by underscores). The longer frozen witness
+  includes extra example material.
+* E04: both modes deliver exact default ignore paths and JavaScript glob
+  patterns from the allowed configuration-files.md alternative. Literal
+  checking preserves asterisks; the strict expected source is ignore.md.
+* E01: both modes deliver only eslint.config.js among the six supported
+  names. The complete enumeration was native lexical rank 68 (one-based),
+  acquired rank 68, checked index 67, configuration-files.md lines 19–29.
+  It survived pruning and eligibility. In each mode the graph selector
+  tried its explicit bundle (indices 67, 35, 100), the seed alone, and the
+  same single row again after selecting 18 other rows. All three returned
+  wire_budget. Final actual text: 2362 tokens (parents), 2371 (links).
+  The remaining downstream loss is selection plus packet cost, not lookup,
+  qualification, Otsu or MCP serialization after the final selection.
+  Prior #262 audit established a premature pre-assembly cost rejection
+  on E01; no new cost-order ablation was executed in this PR.
+
+Diagnostic essential coverage (frozen, same three reviewed cases) is 42/51
+positions, 33/35 supported cases in both modes. Keep the official strict
+40/51 and 31/35 separate: this is a post-run literal audit.
+
+The largest remaining acquisition loss is zero-seed multilingual M1
+(eight witness positions belonging to one question); one-hop XL04 supplies
+a separate deliberate graph-depth limit. Do not equate eight positions
+with eight independent failures. After acquisition, E01 is the verified
+next actionable loss. Recommended next controlled experiment: same checked
+pool, compare final representation cost and answer-bearing evidence
+priorities independently. Do not increase the 3000-token cap or tune on
+E01 alone. Follow with unseen list/default/condition questions, and measure
+regressions on the old corpus. No merge or default change.
