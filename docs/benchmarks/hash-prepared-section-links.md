@@ -139,3 +139,49 @@ Corrected comparison is separate from the historical raw request diagnostic;
 four additional deliberate untranslated controls on the same six declared
 documents (two modes, two Russian questions) are not included in the corrected
 44-case or four constructed-case totals. No product retrieval code is changed.
+
+## Corrected measured comparison (language protocol)
+
+[CI 48017190757](https://github.com/Vanilla1999/DocAtlas/actions/runs/48017190757):
+PASS, commit `c29a9c5bf4c98bd9edad99d90ad8843798b4b751`, unchanged product
+source. 96 corrected context calls (44 frozen and four constructed per arm),
+four untranslated controls and 22 docs_status calls. No generator calls or
+MCP errors. All original 44 phase inventories observed in both corrected arms.
+
+| Frozen metric | Parents | Parents + links |
+|---|---:|---:|
+| Native lexical union positions /51 | 50 | 50 |
+| Acquired /51 | 51 | 51 |
+| Checked /51 | 51 | 51 |
+| Post-prune /51 | 51 | 51 |
+| Eligible /51 | 51 | 51 |
+| Selected /51 | 48 | 48 |
+| Final strict positions /51 | 48 | 48 |
+| Strict complete supported cases /35 | 32 | 32 |
+| Median context tokens | 2341 | 2353 |
+| Total context tokens | 95194 | 95418 |
+| Median context seconds | 1.706 | 1.736 |
+| Empty negative retrievals /9 | 0 | 0 |
+
+M1: both corrected arms deliver 8/8 (21 rows, 1745/1752 tokens).
+Untranslated controls still have zero lexical/acquired rows and 0/8.
+This demonstrates a benchmark-protocol omission, not a requirement to
+change FTS5, tokenizer, BM25, or multilingual retrieval in the product.
+M4: corrected retrieval returns 20/21 rows (1681/1758 tokens) for a
+question with no documented witness. Its raw controls are empty.
+Nonempty negative retrieval is not evidence of generated hallucination;
+the benchmark has no generator. It does expose context cost and a
+potential separate answerability/precision investigation.
+
+M2 stays recovered by structural expansion. Constructed link cases stay
+4/9 versus 8/9, with XL04 second-hop still absent. The strict frozen
+selection-stage misses remain P03, E01 and E04. No new acquisition loss
+after graph expansion on the original 44. Remaining selection and
+packing losses should be audited on the corrected saved responses, not
+inferred from previous runs. Status-call p50 0.044 s on the 20 corrected
+calls; timing excludes answer generation and historical translation cost.
+
+Full evidence: artifact 16148286274, 330568109 bytes, SHA256
+999c50d3c7034859b3846c3f3b0d57efbafa6c05bcbef2c987e745f70897f556.
+A parallel historical raw comparison (48017190600) was also triggered by
+the changed shared benchmark script; it is not part of corrected totals.
