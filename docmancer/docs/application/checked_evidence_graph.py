@@ -20,13 +20,15 @@ from docmancer.core.structured_chunking import parse_markdown_parents
 from docmancer.retrieval.lexical_terms import character_ngrams, lexical_terms, query_terms
 
 from .bounded_context_links import _SourceLinks, _body_start
+from . import checked_heading_rrf as heading_rrf
 from .joint_context_lineage import _occurrence
 from .minimal_context_structure import _Document, StructuralContextError
 
 ENV = "DOCATLAS_EXPERIMENT_EVIDENCE_GRAPH"
 POLICY = "checked_evidence_graph_v1"
 STRUCTURAL_POLICY = "checked_evidence_graph_v2"
-POLICIES = frozenset({POLICY, STRUCTURAL_POLICY})
+RRF_POLICY = "checked_evidence_graph_v2_rrf_heading"
+POLICIES = frozenset({POLICY, STRUCTURAL_POLICY, RRF_POLICY})
 MAX_ROWS = 512
 MAX_DOCUMENT_CHARS = 1_000_000
 MAX_SECTIONS = 512
@@ -45,11 +47,17 @@ def enabled() -> bool:
 
 
 def policy() -> str:
-    return STRUCTURAL_POLICY if mode() == "checked-structure-v2" else POLICY
+    if mode() == "checked-structure-v2":
+        return RRF_POLICY if heading_rrf.enabled() else STRUCTURAL_POLICY
+    return POLICY
 
 
 def validate_model_free() -> None:
     """Reject alternate model routes before acquisition or asset validation."""
+    if heading_rrf.enabled():
+        from .experimental_qwen_profile import joint_experiment
+        if mode() != "checked-structure-v2" or joint_experiment("DOCATLAS_EXPERIMENT_JOINT_TERMS") != "char4":
+            raise ValueError("heading_rrf_requires_checked_structure_v2_and_char4")
     if not enabled():
         return
     from .section_compression import enabled as compression_enabled
@@ -110,7 +118,8 @@ def _destination(path: str, link):
         return None
 
 
-def build_checked_edges(rows: list[dict], snapshot: dict, *, structural=False) -> tuple[EvidenceEdge, ...]:
+def build_checked_edges(rows: list[dict], snapshot: dict, *, structural=False,
+                        heading_owners: dict | None = None) -> tuple[EvidenceEdge, ...]:
     """Only original, unambiguous row occurrences can participate in edges.
 
     Documents not represented in the checked pool are never opened. A link
@@ -160,6 +169,10 @@ def build_checked_edges(rows: list[dict], snapshot: dict, *, structural=False) -
             for section, parent in enumerate(doc.parents):
                 if parent.char_start <= start < end <= parent.char_end:
                     owners[identity, section].append((i, start, end))
+                    if heading_owners is not None and parent.level and parent.title:
+                        # Reuse the canonical owner already verified by this graph.
+                        # Distinct repeated headings keep their source coordinates.
+                        heading_owners[i] = (identity, parent.char_start, parent.title)
                     break
 
     from docmancer.retrieval.prepared_parent_graph import links_enabled
@@ -302,7 +315,9 @@ def select_graph_portion(payload, snapshot, retrieval, *, cap, limit, queries, m
         trace.base.update(arm=policy(), scope="checked evidence graph, no model",
                           equality_claim="compare raw_checked only; seed eligibility intentionally differs")
     trace.manifest("raw_checked", rows, snapshot, graph_mode=mode())
-    edges = build_checked_edges(rows, snapshot, structural=structural)
+    use_rrf = structural and heading_rrf.enabled()
+    heading_owners = {} if use_rrf else None
+    edges = build_checked_edges(rows, snapshot, structural=structural, heading_owners=heading_owners)
     trace.emit("graph_edges", count=len(edges), edges=[{
         "origin": edge.origin, "target": edge.target, "kind": edge.kind,
         "witness_start": edge.witness_start, "witness_end": edge.witness_end,
@@ -376,6 +391,12 @@ def select_graph_portion(payload, snapshot, retrieval, *, cap, limit, queries, m
     trace.manifest("eligible", [rows[i] for i in sorted(eligible)], snapshot,
                    raw_indices=sorted(eligible), seed_groups=sorted(pending),
                    seed_terms="char4" if use_char4 else "word")
+    heading_values = heading_rrf.heading_scores(len(rows), heading_owners, query_features) if use_rrf else None
+    first_rrf = True
+    if use_rrf and trace.path:
+        trace.emit("rrf_heading_owners", owners=[{
+            "index": i, "path": rows[i]["path_or_url"], "char_start": start, "title": title,
+        } for i, (_, start, title) in sorted(heading_owners.items())])
     selected = []
     selected_set = set()
     references = set()
@@ -438,7 +459,12 @@ def select_graph_portion(payload, snapshot, retrieval, *, cap, limit, queries, m
             return ((relevance + score(seed, covered)) / math.sqrt(sum(costs[i] for i in priced)),
                     relevance, -min(seed))
 
-        group = max(pending, key=priority)
+        if use_rrf:
+            group = heading_rrf.choose_rrf(pending, priority, heading_values, groups, trace,
+                                           selected_before=len(selected), first=first_rrf)
+            first_rrf = False
+        else:
+            group = max(pending, key=priority)
         pending.remove(group)
         seed = tuple(i for i in groups[group] if i not in selected_set)
         if score(seed) <= 0:

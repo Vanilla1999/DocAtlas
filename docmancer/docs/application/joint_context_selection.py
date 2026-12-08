@@ -1,8 +1,9 @@
 """Select checked documentation evidence against the real delivery budget.
 
 The input is the merged, live-source-checked pool, not a retrieval lane. Query
-terms only come from the original question and explicit host lookups. Source
-metadata never contributes a lexical match. Selection retains whole source
+terms only come from the original question and explicit host lookups. Native
+body scoring does not credit metadata; opt-in graph RRF adds a separate lane
+for verified author headings. Selection retains whole source
 rows, including their exact citations, text, hashes and coordinates.
 An explicit document locator can route a checked source independently of body
 words; the existing source-reference verifier must bind that locator first.
@@ -337,6 +338,7 @@ def _whole_pool_fits(payload: dict, snapshot: dict, retrieval: dict, rows: list[
 def _continuation_settings() -> dict:
     """Bind stable host choices that affect selection or its wire pricing."""
     from docmancer.docs.domain.context_presentation import presentation_settings
+    from . import checked_heading_rrf as heading_rrf
     from docmancer.retrieval.prepared_parent_graph import ENV as parent_graph_env, mode as parent_graph_mode, enabled as parent_graph_enabled
     study, pool_study = _study_options()
     return {
@@ -344,6 +346,7 @@ def _continuation_settings() -> dict:
         **({"qwen_pool_study": pool_study.receipt()} if pool_study.enabled else {}),
         **presentation_settings(),
         **({evidence_graph.ENV: evidence_graph.policy()} if evidence_graph.enabled() else {}),
+        **({heading_rrf.ENV: heading_rrf.RECIPE} if heading_rrf.enabled() else {}),
         **({parent_graph_env: parent_graph_mode()} if parent_graph_enabled() else {}),
         **{name: _experiment(name) for name in _EXPERIMENT_CHOICES},
         "DOCATLAS_EXPERIMENT_POOL_PRUNE": pool_prune_mode(JOINT_POOL_PRUNE_DEFAULT),

@@ -1,0 +1,21 @@
+{
+  "corpus_ref": "95e61265656283d609bc1328c46c52b2bf1a069e",
+  "verification": "GitHub recursive tree blob identity equality, frozen source manifest plus all 14 original source blobs",
+  "files": {
+    "eval/evidence_quality_v2/source-manifest.json": "6bd67bd2b64d26a8f33ad9dc11eec84c6f3a59ca",
+    "eval/evidence_quality_v2/sources/fastapi/docs/en/docs/tutorial/background-tasks.md": "8b4476e419a797c46c8970b483baefa3e9dc0f3f",
+    "eval/evidence_quality_v2/sources/fastapi/docs/en/docs/tutorial/cors.md": "7dd0a5df5831c7557cc60d762d6b5e39fe0f6084",
+    "eval/evidence_quality_v2/sources/starlette/docs/background.md": "a6bfd8c5f0362e3c00f6a31ece0118d9235ecf40",
+    "eval/evidence_quality_v2/sources/starlette/docs/lifespan.md": "a5a766251bdf6c31bd4dfc94a5b4f3099d528d17",
+    "eval/evidence_quality_v2/sources/typer/docs/tutorial/parameter-types/bool.md": "14adc6a6ddb6b5b4e2f679997121257de5244df8",
+    "eval/evidence_quality_v2/sources/typer/docs/tutorial/terminating.md": "a8d0b49fa3ad2ac48e24404c1f434d9b97a28f4b",
+    "eval/evidence_quality_v2/sources/pydantic/docs/concepts/strict_mode.md": "04a79977ce728e3e8ac765be10ce3d9dff0f7a37",
+    "eval/evidence_quality_v2/sources/pydantic/docs/concepts/alias.md": "3b2b460ab9f5f58850340d2f8d60ef97abc9cc29",
+    "eval/evidence_quality_v2/sources/httpx/docs/advanced/timeouts.md": "aedcfb627f5139901638ebf8de30216c2640591e",
+    "eval/evidence_quality_v2/sources/httpx/docs/environment_variables.md": "4f7a9f5284b2d31e4ab1e864194229f885cdab4c",
+    "eval/evidence_quality_v2/sources/mkdocs/docs/user-guide/writing-your-docs.md": "8327b10782d35206deb902ffd0f2be9848991e78",
+    "eval/evidence_quality_v2/sources/ruff/docs/preview.md": "bba1b5bd3e4e5edafe7b97ae69c083b74da6a965",
+    "eval/evidence_quality_v2/sources/ruff/docs/configuration.md": "94b53c3ae662f2ee6613c160544365b10a566307",
+    "eval/evidence_quality_v2/sources/uv/docs/pip/compatibility.md": "128ff23d8956f031732a2b4215c5661c832439cd"
+  }
+}
