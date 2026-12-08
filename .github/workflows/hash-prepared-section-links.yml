@@ -1,0 +1,56 @@
+name: HASH prepared cross-document section links
+on:
+  push:
+    branches: [experiment/hash-prepared-section-links]
+    paths:
+      - 'docmancer/**'
+      - 'eval/hash_prepared_links*'
+      - 'tests/test_prepared_section_links_integration.py'
+      - 'tests/diagnostic_labels.prepared_section_links.json'
+      - '.github/workflows/hash-prepared-section-links.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  public-comparison:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DOCATLAS_OFFLINE: '1'
+      DOCATLAS_AUTO_VECTORS: '0'
+      PYTHONUNBUFFERED: '1'
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - name: Install pinned runtime
+        run: |
+          set -euo pipefail
+          python -m pip install uv==0.9.25
+          uv sync --frozen --extra dev --extra embeddings-openai
+          mkdir -p "$RUNNER_TEMP/link-artifacts"
+          export TIKTOKEN_CACHE_DIR="$RUNNER_TEMP/hash-tokenizer"
+          echo "TIKTOKEN_CACHE_DIR=$TIKTOKEN_CACHE_DIR" >> "$GITHUB_ENV"
+          .venv/bin/python -c 'import tiktoken; tiktoken.get_encoding("o200k_base")'
+          df -h "$RUNNER_TEMP"
+      - name: Public integration and module size
+        run: |
+          set -o pipefail
+          .venv/bin/python scripts/check_python_module_size.py
+          .venv/bin/python -m pytest -vv tests/test_checked_evidence_graph_integration.py tests/test_prepared_parent_graph_integration.py tests/test_prepared_section_links_integration.py --junitxml="$RUNNER_TEMP/link-artifacts/integration.xml" | tee "$RUNNER_TEMP/link-artifacts/integration.log"
+      - name: Paired installed MCP comparison with loss ledger
+        if: always() && !cancelled()
+        run: |
+          set -o pipefail
+          .venv/bin/python -m eval.hash_prepared_links_compare --work "$RUNNER_TEMP/link-work" --output "$RUNNER_TEMP/link-artifacts/comparison" 2>&1 | tee "$RUNNER_TEMP/link-artifacts/comparison.log"
+      - name: Preserve exact replies and compressed evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: hash-prepared-section-links
+          path: ${{ runner.temp }}/link-artifacts
+          retention-days: 7

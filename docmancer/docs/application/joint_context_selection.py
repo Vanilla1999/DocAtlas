@@ -337,14 +337,14 @@ def _whole_pool_fits(payload: dict, snapshot: dict, retrieval: dict, rows: list[
 def _continuation_settings() -> dict:
     """Bind stable host choices that affect selection or its wire pricing."""
     from docmancer.docs.domain.context_presentation import presentation_settings
-    from docmancer.retrieval.prepared_parent_graph import ENV as parent_graph_env, MODE as parent_graph_mode, enabled as parent_graph_enabled
+    from docmancer.retrieval.prepared_parent_graph import ENV as parent_graph_env, mode as parent_graph_mode, enabled as parent_graph_enabled
     study, pool_study = _study_options()
     return {
         **study.continuation_settings(),
         **({"qwen_pool_study": pool_study.receipt()} if pool_study.enabled else {}),
         **presentation_settings(),
         **({evidence_graph.ENV: evidence_graph.policy()} if evidence_graph.enabled() else {}),
-        **({parent_graph_env: parent_graph_mode} if parent_graph_enabled() else {}),
+        **({parent_graph_env: parent_graph_mode()} if parent_graph_enabled() else {}),
         **{name: _experiment(name) for name in _EXPERIMENT_CHOICES},
         "DOCATLAS_EXPERIMENT_POOL_PRUNE": pool_prune_mode(JOINT_POOL_PRUNE_DEFAULT),
         "selector": experimental_selector_settings(),

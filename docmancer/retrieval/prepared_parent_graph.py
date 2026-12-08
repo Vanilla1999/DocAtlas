@@ -14,18 +14,27 @@ import os
 
 ENV = "DOCATLAS_EXPERIMENT_ACQUISITION_GRAPH"
 MODE = "parents-v1"
+LINK_MODE = "parents-links-v1"
 MAX_SEED_ROWS = 64
 MAX_PARENT_WINDOWS = 8
 MAX_ADDED_ROWS = 32
 
 
-def enabled() -> bool:
+def mode() -> str:
     value = os.environ.get(ENV, "off")
-    if value not in {"off", MODE}:
-        raise ValueError(f"{ENV} must be off or {MODE}")
-    return value == MODE and os.environ.get(
+    if value not in {"off", MODE, LINK_MODE}:
+        raise ValueError(f"{ENV} must be off, {MODE} or {LINK_MODE}")
+    return value if os.environ.get(
         "DOCATLAS_EXPERIMENT_EVIDENCE_GRAPH", "off"
-    ) == "checked-structure-v2"
+    ) == "checked-structure-v2" else "off"
+
+
+def enabled() -> bool:
+    return mode() != "off"
+
+
+def links_enabled() -> bool:
+    return mode() == LINK_MODE
 
 
 def expand_prepared_parents(store, rows, native_rows, *, filters, ceiling):
@@ -35,7 +44,8 @@ def expand_prepared_parents(store, rows, native_rows, *, filters, ceiling):
     reserve only the number of newly discovered parent windows, displacing
     the lowest-ranked candidates (never the protected seed prefix). No extra
     candidate, byte or estimated-token allowance is granted. No recursive
-    walk, cross-document access, index writes or lexical credit.
+    walk, cross-binding access, index writes or lexical credit. The link mode
+    shares the same reserve after immediate parent acquisition.
     """
     if not native_rows or ceiling <= 1:
         return rows
@@ -117,6 +127,11 @@ def expand_prepared_parents(store, rows, native_rows, *, filters, ceiling):
                               "_expansion_mode": "prepared_parent"})
                 if len(added) >= reserve:
                     break
+        if links_enabled() and len(added) < reserve:
+            from .prepared_section_links import acquire_link_targets
+            acquire_link_targets(conn, generation, native_rows[:min(MAX_SEED_ROWS, ceiling-reserve)],
+                                 retained, added, reserve,
+                                 filter_sql=filter_sql, filter_params=filter_params)
     if not added:
         return rows
     # Keep tail candidates available if an earlier window fails the common

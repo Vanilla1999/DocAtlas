@@ -162,11 +162,15 @@ def build_checked_edges(rows: list[dict], snapshot: dict, *, structural=False) -
                     owners[identity, section].append((i, start, end))
                     break
 
+    from docmancer.retrieval.prepared_parent_graph import links_enabled
+    from docmancer.retrieval.prepared_section_links import resolved_destination
+    prepared_links = structural and links_enabled()
     edges = set()
     for (identity, section), spans in owners.items():
         doc = documents[identity]
         for link in parsed[identity].by_section.get(section, ()):
-            destination = _destination(doc.path, link)
+            destination = (resolved_destination(parsed[identity], link) if prepared_links
+                           else _destination(doc.path, link))
             if destination is None:
                 continue
             path, anchor = destination
